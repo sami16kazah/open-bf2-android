@@ -177,7 +177,9 @@ flags and vehicles.
 - It happens once for each map and size, while it loads: some seconds more the first time. The result is kept in the app's
   folder (`Navigation`) and only loaded after that.
 - Map packs that bring navigation data for the whole map use their own.
-- Kubra Dam, Highway Tampa and Wake Island 2007 came without anything for bots and still have none.
+- Kubra Dam, Highway Tampa and Wake Island 2007 have bots too (tried on a phone) when your game files include a community
+  singleplayer map pack with these maps. The original files of these three and of Operation Blue Pearl lack what bots need;
+  you can add a pack with the launcher's Add maps.
 - On Zatar Wetlands, soldiers who start on the ship cannot walk off it, only leave in a vehicle.
 - This is new. If bots stand still or walk into something, please report the map, the size and the log.
 
@@ -244,8 +246,8 @@ How it works: [docs/bot-navigation.md](docs/bot-navigation.md).
   games the phone hosts; bots keep theirs, and other servers are not affected. LMGs and sniper rifles
   spread most while a move key is held (the RUN lock too), so stand, crouch or lie down to shoot them.
 - Singleplayer lists each map at 16/32/64 when the map has bot navigation data. The original Kubra Dam,
-  Wake Island 2007, Operation Blue Pearl, Iron Gator and Leviathan shipped without it; some community
-  versions add it.
+  Highway Tampa, Wake Island 2007, Operation Blue Pearl, Iron Gator and Leviathan shipped without it; community
+  map packs add it to some of them.
 - <a id="touch-controls"></a>Touch controls that follow what you are doing (only what works right now is shown; MORE
   holds every other key):
   - on foot: a floating move stick (push it all the way for sprint), drag the right side to look, FIRE

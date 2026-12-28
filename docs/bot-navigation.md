@@ -33,7 +33,8 @@ stand, before the bots' strategic areas start:
 The log has a `[NavMesh]` line for each step. On a PC, `BF2_NAVMESH=off` leaves the level's navigation alone and
 `BF2_NAVMESH=make` always makes one.
 
-Levels without any AI files (Kubra Dam, Highway Tampa, Wake Island 2007) still have no bots: they lack more than the mesh.
+The original Kubra Dam, Highway Tampa and Wake Island 2007 get no bots this way: they lack more than the mesh. Community map
+packs bring all of it (`AI/AI.ai`, `AIPathFinding/`, areas and bot layers), and with those the maps do have bots.
 
 ## The bot layers
 
