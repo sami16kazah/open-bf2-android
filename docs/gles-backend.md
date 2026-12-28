@@ -55,6 +55,16 @@ activity through its plain `main`. Android-only shims live in `android/compat` (
 - An effect of a mod that still does not compile is replaced by the one of the same name from Battlefield 2's own
   `Shaders_client.zip` (`readOriginalShader` in `Code/RendDX9Abi/EngineFile.cpp`). The log line starts with `[Shaders]`.
 
+## Scripts of mods
+
+- `IO/Console/Console.cpp` reads `var`, `const`, `v_name = value`, `command -> v_name`, `echo` and `return` in both builds.
+  Battlefield 2's own scripts need `var` too: the kits' `*_Common.con` set the distance of their simpler model with it.
+- Thermal vision in mods (Mosquill's "TR" scripts) depends on it: a button of the vehicle radio menu runs `tis_on.con`, which
+  saves the light, fog, sky and smoke with `->`, sets its own and turns on `Renderer.tvEnabled`; `tis_off.con` puts them back.
+- A command that is refused leaves the variable as it was. `tis_off.con` asks for camera settings while a particle system is
+  active and relies on that.
+- `>` in an `if` or `elseIf` compares; elsewhere it redirects the output.
+
 ## MojoShader glsles3 fix-ups (gles/GlslPatch.inc)
 
 - vs_1_x `oFog` is declared `vec4 io_11_1` but written as a scalar: it becomes the float `io_11_0`.

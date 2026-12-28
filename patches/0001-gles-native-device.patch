@@ -7351,7 +7351,7 @@ index 51467bb0..f72280fe 100644
      rebuildPatches(false, viewDistance);
  
 diff --git a/Code/BF2/IO/Console/Console.cpp b/Code/BF2/IO/Console/Console.cpp
-index 4a9a4639..4ca77d92 100644
+index 4a9a4639..dda5f30a 100644
 --- a/Code/BF2/IO/Console/Console.cpp
 +++ b/Code/BF2/IO/Console/Console.cpp
 @@ -15,6 +15,10 @@
@@ -7365,7 +7365,7 @@ index 4a9a4639..4ca77d92 100644
  
  
  // run() executes scripts in a nested scope; include() executes in the caller's scope and access level.
-@@ -243,6 +247,52 @@ bool OldConsole::exchangeVarsAndConsts(const std::string& token, std::string& ou
+@@ -243,6 +247,51 @@ bool OldConsole::exchangeVarsAndConsts(const std::string& token, std::string& ou
  
  // Takes a whole buffer, not one line: it splits on '\n' internally, so a single call can carry an
  // entire file. Per-line buffer is 1023 bytes.
@@ -7374,9 +7374,8 @@ index 4a9a4639..4ca77d92 100644
 +std::vector<BranchState> s_branch[10 + 1];
 +int s_remDepth[10 + 1];
 +int s_noExecDepth[10 + 1];
-+#ifdef BF2_PROJECT_REALITY
-+bool s_leaveScript = false;
-+#endif
++bool s_leaveScript = false;                              // a "return" was read: executeLine ends its script
++bool s_commandAnswered = false;                          // the last command ran, so its result is an answer, not an error
 +
 +// [CHOSEN, not recovered] The shipped Level carries this state, so an if, beginRem or beginNoExecution left open ends
 +// with its script. Kept by depth, it would skip every later script at that depth.
@@ -7418,30 +7417,40 @@ index 4a9a4639..4ca77d92 100644
  void OldConsole::executeLine(const std::string& command, std::string& out,
                               bool outputToConsole, bool outputError,
                               bool addToHistory, bool suppressEcho, bool fullAccess)
-@@ -289,6 +339,14 @@ void OldConsole::executeLine(const std::string& command, std::string& out,
+@@ -289,6 +338,14 @@ void OldConsole::executeLine(const std::string& command, std::string& out,
  
          std::string result;
          const int status = handleCommand(line, result, access);
 +#ifdef BF2_PROJECT_REALITY
 +        traceProblem(line, result, m_workingFile);
++#endif
 +        if (s_leaveScript)
 +        {
 +            s_leaveScript = false;
 +            break;
 +        }
-+#endif
  
          switch (status)
          {
-@@ -414,6 +472,34 @@ int OldConsole::handleCommand(const std::string& cmd, std::string& result, Acces
+@@ -414,15 +471,35 @@ int OldConsole::handleCommand(const std::string& cmd, std::string& result, Acces
              return 1;
      }
  
-+#ifdef BF2_PROJECT_REALITY
-+    // [CHOSEN, not recovered] "command -> v_name" keeps the answer in a variable; ">" counts only outside quotes.
-+    std::string line = cmd;
+-    // read: the command is searched for '>' — output redirection.
++    // [CHOSEN, not recovered] "command -> v_name" keeps the answer in a variable; any other ">" redirects the output to a
++    // file. Neither counts inside quotes, nor in the comparison of an if or elseIf (console_expr knows ">" and ">=").
+     std::string line = cmd;
+-    const std::string::size_type redirect = line.find('>');
+-    if (redirect != std::string::npos)
 +    std::string answerVariable;
-+    {
++    std::string firstWord;
++    std::istringstream(line) >> firstWord;
++    if (compareIgnoreCase(firstWord, "if") != 0 && compareIgnoreCase(firstWord, "elseIf") != 0)
+     {
+-        // [CHOSEN] the split. The binary parses a filename and an append flag into
+-        // m_outputRedirectFile / m_outputRedirectAppend; the exact tokenisation was not read.
+-        m_outputRedirectFile = line.substr(redirect + 1);
+-        line = line.substr(0, redirect);
 +        bool quoted = false;
 +        for (std::string::size_type i = 0; i < line.size(); ++i)
 +        {
@@ -7463,27 +7472,16 @@ index 4a9a4639..4ca77d92 100644
 +                break;
 +            }
 +        }
-+    }
-+#else
-     // read: the command is searched for '>' — output redirection.
-     std::string line = cmd;
-     const std::string::size_type redirect = line.find('>');
-@@ -424,6 +510,7 @@ int OldConsole::handleCommand(const std::string& cmd, std::string& result, Acces
-         m_outputRedirectFile = line.substr(redirect + 1);
-         line = line.substr(0, redirect);
      }
-+#endif
  
      // trim
-     while (!line.empty() && (line[0] == ' ' || line[0] == '\t')) line.erase(0, 1);
-@@ -437,18 +524,18 @@ int OldConsole::handleCommand(const std::string& cmd, std::string& result, Acces
-     // [CHOSEN] `rem` handling here. The real function has a full keyword table.
-     if (line.find("rem ", 0) == 0 || line == "rem")
+@@ -435,20 +512,16 @@ int OldConsole::handleCommand(const std::string& cmd, std::string& result, Acces
          return 1;
-+#ifdef BF2_PROJECT_REALITY
+ 
+     // [CHOSEN] `rem` handling here. The real function has a full keyword table.
+-    if (line.find("rem ", 0) == 0 || line == "rem")
 +    if (compareIgnoreCase(line.c_str(), "rem", 3) == 0 && (line.size() == 3 || line[3] == ' ' || line[3] == '\t'))
-+        return 1;
-+#endif
+         return 1;
  
      // Handles conditional branches and script execution. Skipped branches only process nesting keywords.
      // [CHOSEN interim] Branch state is stored by parser depth; move it into Level when its [UNRESOLVED] tail fields are identified.
@@ -7499,7 +7497,7 @@ index 4a9a4639..4ca77d92 100644
          const int levelIdx = (m_depth >= 0 && m_depth <= 10) ? m_depth : 0;
          int& remDepth    = s_remDepth[levelIdx];
          int& noExecDepth = s_noExecDepth[levelIdx];
-@@ -491,6 +578,25 @@ int OldConsole::handleCommand(const std::string& cmd, std::string& result, Acces
+@@ -491,6 +564,25 @@ int OldConsole::handleCommand(const std::string& cmd, std::string& result, Acces
  
          const bool skipping = !stack.empty() && !stack.back().executing;
  
@@ -7525,7 +7523,7 @@ index 4a9a4639..4ca77d92 100644
          if (compareIgnoreCase(kw, "if") == 0)
          {
              if (skipping)
-@@ -498,10 +604,8 @@ int OldConsole::handleCommand(const std::string& cmd, std::string& result, Acces
+@@ -498,10 +590,8 @@ int OldConsole::handleCommand(const std::string& cmd, std::string& result, Acces
                  ++stack.back().skipNesting;              // nested if in a dead branch: count only
                  return 1;
              }
@@ -7538,7 +7536,7 @@ index 4a9a4639..4ca77d92 100644
              std::string error;
              const bool cond = console_expr(lhs, op, rhs, error);
              BranchState next;
-@@ -516,10 +620,8 @@ int OldConsole::handleCommand(const std::string& cmd, std::string& result, Acces
+@@ -516,10 +606,8 @@ int OldConsole::handleCommand(const std::string& cmd, std::string& result, Acces
              if (skipping && stack.back().skipNesting > 0) return 1;
              if (stack.empty()) { result = "Can not have an \"elseIf\" without an \"if\"!"; return 2; }
              if (stack.back().branchTaken) { stack.back().executing = false; return 1; }
@@ -7551,13 +7549,13 @@ index 4a9a4639..4ca77d92 100644
              std::string error;
              const bool cond = console_expr(lhs, op, rhs, error);
              stack.back().executing = cond;
-@@ -544,6 +646,71 @@ int OldConsole::handleCommand(const std::string& cmd, std::string& result, Acces
+@@ -544,6 +632,76 @@ int OldConsole::handleCommand(const std::string& cmd, std::string& result, Acces
  
          if (skipping)
              return 1;                                    // a dead branch swallows every other line
 +
-+#ifdef BF2_PROJECT_REALITY
-+        // [CHOSEN, not recovered] The script keywords Project Reality adds to what the stock content uses.
++        // [CHOSEN, not recovered] Variables, constants, echo and return. The stock content uses var (the kits' *_Common.con)
++        // and echo (AIDefault.ai); mods use all of them (thermal vision keeps the normal light in variables).
 +        if (compareIgnoreCase(kw, "return") == 0)
 +        {
 +            std::string value;
@@ -7610,7 +7608,13 @@ index 4a9a4639..4ca77d92 100644
 +        if (!answerVariable.empty())
 +        {
 +            std::string answer;
++            s_commandAnswered = false;
 +            const int status = handleCommand(line, answer, access);
++            if (status == 0 && !s_commandAnswered)       // refused: the variable keeps its value
++            {
++                result = answer;
++                return 0;
++            }
 +            while (!answer.empty() && (answer.back() == '\n' || answer.back() == '\r'))
 +                answer.pop_back();
 +            if (answer.size() >= 2 && answer[0] == '"' && answer.back() == '"')
@@ -7619,11 +7623,10 @@ index 4a9a4639..4ca77d92 100644
 +                m_levels[0].m_variables[answerVariable] = answer;
 +            return status == 0 ? 1 : status;
 +        }
-+#endif
                                                           // Block-comment directives are handled only on an executing branch.
          if (compareIgnoreCase(kw, "beginRem") == 0)
          {
-@@ -589,6 +756,12 @@ int OldConsole::handleCommand(const std::string& cmd, std::string& result, Acces
+@@ -589,6 +747,12 @@ int OldConsole::handleCommand(const std::string& cmd, std::string& result, Acces
                  return 0;
              }
              std::string out;
@@ -7636,7 +7639,15 @@ index 4a9a4639..4ca77d92 100644
              run(tokens[0], tokens[1], tokens[2], tokens[3], tokens[4], tokens[5], tokens[6],
                  tokens[7], tokens[8], out);                                    // virtual, as the
              return 1;                                                          //   ELF dispatches
-@@ -1561,6 +1734,7 @@ bool OldConsole::incDepth()
+@@ -711,6 +875,7 @@ int OldConsole::handleCommand(const std::string& cmd, std::string& result, Acces
+                 g_executingConsole = this;
+ 
+                 result = binding->execute(args, argc);             // vtbl +0x58, returns by value
++                s_commandAnswered = true;
+ 
+                 // Status 0 exposes the binding's result to output or redirection; status 1 would suppress it.
+                 // An empty result remains silent through output().
+@@ -1561,6 +1726,7 @@ bool OldConsole::incDepth()
  
      ++m_depth;
      m_levels[m_depth].reset();              // the level being entered, after the increment
@@ -7644,7 +7655,7 @@ index 4a9a4639..4ca77d92 100644
      m_currentLevel = &m_levels[m_depth];
      return true;
  }
-@@ -1571,6 +1745,7 @@ bool OldConsole::decDepth()
+@@ -1571,6 +1737,7 @@ bool OldConsole::decDepth()
          return false;
  
      m_levels[m_depth].reset();              // the level being left, before the decrement
@@ -7652,37 +7663,29 @@ index 4a9a4639..4ca77d92 100644
      --m_depth;
      m_currentLevel = &m_levels[m_depth];
      return true;
-@@ -1714,7 +1889,16 @@ bool OldConsole::run(const std::string& filePath,
+@@ -1714,7 +1881,12 @@ bool OldConsole::run(const std::string& filePath,
  
          // Pass the entire script to executeLine, which handles line splitting.
          std::string discarded;
-+#ifdef BF2_PROJECT_REALITY
 +        // A return inside an if leaves that if open; close what this script opened.
 +        const int blockDepth = (m_depth >= 0 && m_depth <= 10) ? m_depth : 0;
 +        const std::size_t openBlocks = s_branch[blockDepth].size();
-+#endif
          executeLine(std::string(text), discarded, false, false, false, false, true);
-+#ifdef BF2_PROJECT_REALITY
 +        if (s_branch[blockDepth].size() > openBlocks)
 +            s_branch[blockDepth].resize(openBlocks);
-+#endif
  
          // The script's return value comes back through the variable, not through executeLine.
          exchangeVariable("v_result", result);
-@@ -1861,7 +2045,16 @@ bool OldConsole::include(const std::string& file,
+@@ -1861,7 +2033,12 @@ bool OldConsole::include(const std::string& file,
          // The whole file as one string, exactly as run() does it - the line splitting lives inside
          // executeLine. The five trailing flags are literal in both ports.
          std::string discarded;
-+#ifdef BF2_PROJECT_REALITY
 +        // A return inside an if leaves that if open; close what this script opened.
 +        const int blockDepth = (m_depth >= 0 && m_depth <= 10) ? m_depth : 0;
 +        const std::size_t openBlocks = s_branch[blockDepth].size();
-+#endif
          executeLine(std::string(text), discarded, false, false, false, false, true);
-+#ifdef BF2_PROJECT_REALITY
 +        if (s_branch[blockDepth].size() > openBlocks)
 +            s_branch[blockDepth].resize(openBlocks);
-+#endif
  
          exchangeVariable("v_result", result);
  

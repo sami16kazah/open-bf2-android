@@ -92,7 +92,8 @@ itself in the weapon change event, text with accents or color codes is no longer
 - `project-reality/modules/`: stand-ins for Python modules. The mod reads and patches the memory of the original program
   (`realitymemory`); the stand-in answers the same calls through the engine. The mod's scripts are used as they are.
 - `patches/mojoshader-texld-modifiers.patch`: source modifiers on `texld` in ps_1_4, used by the mod's shaders.
-- Engine changes: `if` / `else`, variables and `-> variable` in console scripts, larger HUD tables, map size 128.
+- Engine changes: larger HUD tables, map size 128. The console scripts' variables, `return` and `-> variable` began here and
+  are now in both builds ([Scripts of mods](gles-backend.md#scripts-of-mods)).
 - `InnoInstaller.java`, `Lzma.java`, `PrImport.java`: read the Inno Setup installer directly, so nothing of it is run. Every
   file is checked against the installer's SHA-1. Windows programs are left out. The mod's files for the game's own
   folder (`python`, `admin`, `pylib-2.7.12.zip`) go to `mods/pr/openbf2/`, because Battlefield 2 has other files

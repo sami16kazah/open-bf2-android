@@ -31,6 +31,16 @@ without crashing, including the whole-map 64-player layers of community packs. T
   original map files are added (see [Online play](#online-play-openspy-bf2hub)).
 - Other mods added with the launcher's Add mods (Desert Conflict Xtended, Alpha Project).
 
+New in [v2026.12.28.3](https://github.com/sami16kazah/open-bf2-android/releases/tag/v2026.12.28.3). It is a test version too: this
+was checked with the scripts themselves, not in a match yet:
+
+- **Thermal vision in mods.** Its button did nothing, because the app ignored the variables the mods' scripts keep the normal
+  light and colours in. Mods that use such variables for other things gain from it as well. Thanks to
+  [wiss2025](https://github.com/sami16kazah/open-bf2-android/issues/10) for the add-on that showed it.
+- Kits switch to their simpler model at 20 m, as Battlefield 2's own files ask.
+- Project Reality: missiles use the map's view distance as their lock range when it is under 1,500 m, and the lights on
+  buildings come back after thermal vision.
+
 New in [v2026.12.28.2](https://github.com/sami16kazah/open-bf2-android/releases/tag/v2026.12.28.2). It is a test version: the bots' routes were checked on the map
 files, but nothing in this list was tried in a match yet. Please report how it goes:
 
@@ -156,7 +166,7 @@ Reported by [a player](https://github.com/sami16kazah/open-bf2-android/issues/10
 Iron Will, Heat of Battle and Extreme Deathmatch. They needed a raised effect limit and one line taken out of the mods' Python
 files, and the app does both itself now. Some also needed their `Nametag.fx` (in `Shaders_client.zip`) replaced with
 Battlefield 2's; since v2026.12.28.2 that should not be needed. Rusmarins needs Medium graphics or lower because of its
-large textures. Thermal vision in mods is reported not to work, and that is not solved yet.
+large textures. Thermal vision in mods did nothing up to v2026.12.28.2; v2026.12.28.3 should fix that, please report how it goes.
 
 ## 64-player maps
 
