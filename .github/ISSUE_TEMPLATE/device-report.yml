@@ -10,6 +10,7 @@ body:
         (the run before is `openbf2.prev.log`; a run that crashed or that Android ended keeps
         `openbf2.crash-<date>-<time>.log`). Copy it with a file manager or over USB and attach it below.
         It holds no personal data beyond the phone model and the player name you chose.
+        After a crash the launcher can send it by itself: then write the code it shows here.
   - type: dropdown
     id: kind
     attributes:

@@ -124,6 +124,13 @@ JNIEXPORT void JNICALL Java_io_github_sami16kazah_openbf2_GameActivity_nativeHud
     bf2AndroidHudRightClick();
 }
 
+// Switches the mod's thermal vision on or off (Menu/BF2HudManagerUpdate.cpp, Android port).
+void bf2AndroidThermalPress();
+JNIEXPORT void JNICALL Java_io_github_sami16kazah_openbf2_GameActivity_nativeThermal(JNIEnv*, jclass)
+{
+    bf2AndroidThermalPress();
+}
+
 // The local player's situation, published each HUD update (Menu/BF2HudManagerUpdate.cpp, Android port,
 // where the bit layouts are documented): what the player is in or on, the weapon in hand, the vehicle's
 // seats, and the context (items carried, a yes/no question, commander / squad leader, the vehicle type).

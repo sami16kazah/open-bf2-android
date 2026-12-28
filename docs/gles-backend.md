@@ -64,6 +64,10 @@ activity through its plain `main`. Android-only shims live in `android/compat` (
 - Some mods save the normal light in a script of its own, `tis_init.con`, beside the other two. In Project Reality a hidden
   button runs it, and only with the mod's Windows launcher; without it `tis_off.con` put back zeros and the picture stayed
   black. The console runs that script itself before thermal vision first changes the light of a level (`storeNormalLight`).
+- The touch controls' THERMAL button: the HUD builder remembers the mod's own on and off buttons (`thermal::` in
+  `Menu/Bf2HudBuilder.cpp`) and asks the show rules around them whether the current seat has thermal vision. A tap runs the
+  same commands as a click on the mod's button. The engine runs `tis_off.con` when the player gets out, dies or changes to a
+  seat without it, and leaves it on while looking around (`updateThermal` in `Menu/BF2HudManagerUpdate.cpp`).
 - A command that is refused leaves the variable as it was. `tis_off.con` asks for camera settings while a particle system is
   active and relies on that.
 - `>` in an `if` or `elseIf` compares; elsewhere it redirects the output.

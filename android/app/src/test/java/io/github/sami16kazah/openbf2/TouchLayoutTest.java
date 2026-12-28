@@ -481,7 +481,7 @@ public final class TouchLayoutTest {
             }
         }
         check(compared == 8 * 256 * 4 * 5 * 8 * 5, "compared " + compared + " word combinations with the old situation()");
-        eq(40, TouchLayout.CONTROLS.length, "40 built-in ids");
+        eq(43, TouchLayout.CONTROLS.length, "43 built-in ids");
         int menu = 0, screen = 0, play = 0;
         Set<String> ids = new HashSet<>();
         for (String[] c : TouchLayout.CONTROLS) {
@@ -491,7 +491,7 @@ public final class TouchLayoutTest {
             else if (c[1].equals(TouchLayout.PLAY)) play++;
             check(!c[2].isEmpty(), "caption of " + c[0]);
         }
-        check(ids.size() == 40 && menu == 2 && screen == 13 && play == 25, "domains: menu 2, screen 13, play 25");
+        check(ids.size() == 43 && menu == 2 && screen == 13 && play == 28, "domains: menu 2, screen 13, play 28");
         eq(24, TouchLayout.CELL_NAMES.length, "CELL_NAMES 0..23");
         for (int cl = 1; cl < 48; cl++) {
             String a = TouchLayout.cellName(cl);
@@ -531,6 +531,7 @@ public final class TouchLayoutTest {
                 {"gas", "GAS (pedals)"}, {"brake", "BRAKE: brake, then reverse (pedals)"},
                 {"thrup", "THR+ in jets" + dot + "UP in helicopters (pedals)"},
                 {"thrdown", "THR- in jets" + dot + "DOWN in helicopters (pedals)"}, {"boost", "AB: afterburner (jet pedals)"},
+                {"thermal", "THERMAL vision, on or off (mods, in seats that have it)"},
                 {"h.rclick", "R-CLICK: the next tap right-clicks"}, {"h.up", "ARROW PAD: moves a zoomed map"},
                 {"h.down", "ARROW PAD: moves a zoomed map"}, {"h.keys", "KEYS (the keyboard)"},
                 {"m.keys", "KEYS (the keyboard)"}, {"m.esc", "ESC"}, {"h.zoom", "ZOOM"}, {"h.talk", "TALK"}};

@@ -200,6 +200,18 @@ public class SetupActivity extends Activity {
         return hasGame(dir) || PrImport.installed(dir) && !new File(dir, ".copying").exists();
     }
 
+    /** What became of a crash log, under the build line (or as a message while the launcher is not shown). */
+    private TextView logLine;
+
+    private void logNote(String text) {
+        if (logLine == null) {
+            Toast.makeText(this, text, Toast.LENGTH_LONG).show();
+            return;
+        }
+        logLine.setText(text);
+        logLine.setVisibility(android.view.View.VISIBLE);
+    }
+
     /** The game runs in its own process (":game"); this launcher stays behind it. When the game quits, the
      *  launcher is back, unless the engine asked for a restart (GameActivity.restartFile): then the game starts
      *  again at once with the restart's command line. */
@@ -211,6 +223,7 @@ public class SetupActivity extends Activity {
     protected void onResume() {
         super.onResume();
         if (GameActivity.restartPending(this) && playable(gameDir(this))) startGame();
+        else CrashSender.check(this, this::logNote);
     }
 
     // ---- launcher: bots and weapons for the games the phone hosts (singleplayer, co-op, LAN) --------
@@ -536,6 +549,19 @@ public class SetupActivity extends Activity {
             t.setTextColor(Color.rgb(255, 170, 120));
             t.setPadding(0, 8, 0, 8);
             root.addView(t, 2);
+        }
+        logLine = new TextView(this);
+        logLine.setTextColor(Color.rgb(160, 210, 160));
+        logLine.setPadding(0, 8, 0, 8);
+        logLine.setVisibility(android.view.View.GONE);
+        root.addView(logLine, problem != null ? 3 : 2);
+        if (CrashSender.available()) {
+            CheckBox send = new CheckBox(this);
+            send.setText("After a crash or an error, send the log to the developer by itself");
+            send.setTextColor(Color.WHITE);
+            send.setChecked(CrashSender.choice(this) == CrashSender.ALWAYS);
+            send.setOnClickListener(v -> CrashSender.choose(this, send.isChecked() ? CrashSender.ALWAYS : CrashSender.NEVER));
+            root.addView(send);
         }
         Button again = new Button(this);
         again.setText("Import the game files again");

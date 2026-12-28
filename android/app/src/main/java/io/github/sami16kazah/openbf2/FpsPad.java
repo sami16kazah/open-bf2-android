@@ -57,7 +57,7 @@ public class FpsPad extends View {
             A_RMB = 7, A_LALT = 8, A_JUMP = 9, A_LETGO = 10, A_RELOAD = 11, A_CROUCH = 12, A_DUCK = 13,
             A_LOOK = 14, A_EXIT = 15, A_SEAT = 16, A_ENTER = 17, A_ON_LIFT = 18, A_ROSE = 19, A_WPN = 20,
             A_TAG = 21, A_MORE = 22, A_RCLICK = 23, A_WHEEL = 24, A_HOLD = 25, A_PEDAL = 26, A_CELL = 27,
-            A_HOVER = 28;
+            A_HOVER = 28, A_THERMAL = 29;
     /** The mode a control belongs to. */
     private static final int G_MENU = 0, G_HUD = 1, G_PLAY = 2;
     /** What a finger is: nothing, a control, the left stick, a zone touch, the HUD pointer, a MORE cell. */
@@ -317,24 +317,27 @@ public class FpsPad extends View {
             bThrDown = new Btn("thrdown", G_PLAY, 0.62f, 0.88f, false),
             bBoost = new Btn("boost", G_PLAY, 0.62f, 0.70f, false);
     private final Btn bFootFire = new Btn("ffire", G_PLAY, 0.18f, 0.315f, false),   // the left index finger's FIRE
-            bHover = new Btn("hover", G_PLAY, 0.69f, 0.47f, false);                 // where ENTER is on foot
+            bHover = new Btn("hover", G_PLAY, 0.69f, 0.47f, false),                 // where ENTER is on foot
+            bThermal = new Btn("thermal", G_PLAY, 0.66f, 0.195f, true);             // beside CAM; mods only
     // new controls are appended, so the draw order and hit ties of the others never change; all is base, then the
     // copies and the added buttons (buildCustom); a copy is in no group array: its control forwards every call
     private final Btn[] base = {mEsc, mKeys, hEsc, hYes, hNo, hKeys, hEnter, hRclick, hZoomIn, hZoomOut, hCmdr, hTalk,
             hUp, hLeftArrow, hRightArrow, hDown,
             bMore, bOrders, bCmdr, bTalk, bLeaders, bFire, bRmb, bJump, bReload, bLow, bCorner, bSeat, bCam, bSpot, bEnter,
-            bUpper, bLeft, bTag, bYes, bNo, bGas, bBrake, bThrUp, bThrDown, bBoost, bFootFire, bHover};
+            bUpper, bLeft, bTag, bYes, bNo, bGas, bBrake, bThrUp, bThrDown, bBoost, bFootFire, bHover,
+            bThermal};
     private Btn[] all = base;
     private final Btn[] menuButtons = {mEsc, mKeys};
     private final Btn[] hudButtons = {hEsc, hYes, hNo, hKeys, hEnter, hRclick, hZoomIn, hZoomOut, hCmdr, hTalk,
             hUp, hLeftArrow, hRightArrow, hDown};
     private final Btn[] playBase = {bMore, bOrders, bCmdr, bTalk, bLeaders, bFire, bRmb, bJump, bReload, bLow, bCorner,
             bSeat, bCam, bSpot, bEnter, bUpper, bLeft, bTag, bYes, bNo, bGas, bBrake, bThrUp, bThrDown, bBoost,
-            bFootFire, bHover};
+            bFootFire, bHover, bThermal};
     private Btn[] playButtons = playBase;          // playBase, then the added buttons
     private Btn[] extras = NO_BTNS;                // the added buttons
     private final Btn[] cluster = {bFire, bRmb, bJump, bReload, bLow, bCorner, bSeat, bCam, bSpot, bEnter,
-            bUpper, bLeft, bTag, bGas, bBrake, bThrUp, bThrDown, bBoost, bFootFire, bHover};
+            bUpper, bLeft, bTag, bGas, bBrake, bThrUp, bThrDown, bBoost, bFootFire, bHover,
+            bThermal};
 
     // the levels the player set with EDIT HUD (files/touch-layout.txt; TouchLayout)
     private final File layoutFile;
@@ -1593,6 +1596,8 @@ public class FpsPad extends View {
                 seatControls(false);
                 break;
         }
+        // a mod with thermal vision offers it in this seat (the engine asks the mod's own commo rose)
+        if (bit(cw, 22)) show(bThermal, A_THERMAL, 0, "THERMAL", 0.052f);
         if (lock != LOCK_NONE) show(bTag, A_TAG, 0, LOCK_LABELS[lock], 0.045f);
         // the open MORE panel takes the controls it covers in place()
         pedalControls();
@@ -1996,6 +2001,7 @@ public class FpsPad extends View {
                 t.drag = D_CAM;
                 break;
             case A_HOVER: hover(); break;
+            case A_THERMAL: GameActivity.thermal(); break;
             case A_EXIT:
                 t.holdUntil = now + exitHold();
                 if (now >= t.holdUntil) exitNow(t);
@@ -3569,6 +3575,7 @@ public class FpsPad extends View {
             ww = x.ww;
             sw = x.sw;
             cw = x.cw;
+            if (bit(oCw, 24) && (x.pw & 7) == 3) cw |= 1 << 22;     // a mod with thermal vision: THERMAL in vehicles
             controlMap = x.map;
             hudMode = x.hud;
             mode = x.mode;
@@ -3679,6 +3686,7 @@ public class FpsPad extends View {
             case A_DUCK: lit = crouchLatch || b.fingers > 0; break;
             case A_LOOK: lit = lookLatch || b.fingers > 0; break;
             case A_HOVER: lit = heliAssist; break;
+            case A_THERMAL: lit = bit(cw, 23) || b.fingers > 0; break;
             case A_CHUTE: lit = chuteState != 0 || b.fingers > 0; dim = !bit(pw, 6); break;
             case A_EXIT: progress = exitProgress(b); lit = b.fingers > 0; break;
             case A_MORE: lit = drawerOpen; break;

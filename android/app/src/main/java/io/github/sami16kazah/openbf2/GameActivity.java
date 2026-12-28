@@ -33,6 +33,8 @@ public class GameActivity extends SDLActivity {
     /** Places the HUD pointer at a point of the screen, 0..1 across and down. */
     private static native void nativePlaceHudPointer(float x, float y);
     private static native void nativeHudRightClick();
+    /** Switches the mod's thermal vision on or off in a seat that has it. */
+    private static native void nativeThermal();
     /** The local player's situation (engine Menu/BF2HudManagerUpdate.cpp documents the bits): the player,
      *  weapon, seat and context words, in that order. */
     private static native void nativePlayerStates(int[] out);
@@ -141,6 +143,20 @@ public class GameActivity extends SDLActivity {
             java.util.Arrays.sort(crashes);
             for (int i = 0; i < crashes.length - 3; i++) crashes[i].delete();
         }
+    }
+
+    /** An error in the app's own Java code ends the game without a word in its log otherwise. */
+    private static void logJavaCrashes() {
+        final Thread.UncaughtExceptionHandler android = Thread.getDefaultUncaughtExceptionHandler();
+        Thread.setDefaultUncaughtExceptionHandler((thread, error) -> {
+            try {
+                java.io.StringWriter text = new java.io.StringWriter();
+                error.printStackTrace(new java.io.PrintWriter(text));
+                nativeLog("[crash] Java, thread " + thread.getName() + ": " + text);
+            } catch (Throwable ignored) {
+            }
+            if (android != null) android.uncaughtException(thread, error);
+        });
     }
 
     private static String exitReason(int reason) {
@@ -320,6 +336,8 @@ public class GameActivity extends SDLActivity {
         String screen = pickRefreshRate(Graphics.fpsCap(SetupActivity.gameDir(this)));
         logStart();
         log("[android] device: " + SetupActivity.deviceSummary() + ", " + screen);
+        log("[android] mod " + played);
+        logJavaCrashes();
         try {
             // LAN games are found by broadcast; Wi-Fi drivers drop those without this lock
             WifiManager wifi = (WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE);
@@ -606,6 +624,12 @@ public class GameActivity extends SDLActivity {
             return true;
         } catch (UnsatisfiedLinkError e) {
             return false;
+        }
+    }
+    static void thermal() {
+        try {
+            nativeThermal();
+        } catch (UnsatisfiedLinkError ignored) {
         }
     }
     static void keyDown(int code) { onNativeKeyDown(code); }

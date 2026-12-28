@@ -66,8 +66,8 @@ created it leaves.
   Project Reality team's agreement.
 - The mod's menu inside a match, for the same reason: opening it ends the game. Back pressed twice leaves the match instead.
 - The mod's voice program (Mumble) is a Windows program.
-- Thermal vision does not end by itself when you leave the seat: switch it off first. The mod does that with hidden buttons
-  that only its launcher turns on.
+- Sights that are always thermal show the normal picture: the mod switches them with hidden buttons that only its launcher
+  turns on. The other seats have the THERMAL button; the app ends thermal vision itself when you leave the seat.
 - Not in the engine yet: the aiming computer of tanks (`Fcs`), the fog of the thermal sights, a few weapon properties
   (`isCoax`, `hasIronFcs`, `proneOnlyReload`), and changing a projectile's life time from the scripts.
 - The mod's scripts refuse servers for 100 players or more, so the 128-player layers run with 64 player slots; the bot

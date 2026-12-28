@@ -7351,7 +7351,7 @@ index 51467bb0..f72280fe 100644
      rebuildPatches(false, viewDistance);
  
 diff --git a/Code/BF2/IO/Console/Console.cpp b/Code/BF2/IO/Console/Console.cpp
-index 4a9a4639..185cdd12 100644
+index 4a9a4639..2c5e6b44 100644
 --- a/Code/BF2/IO/Console/Console.cpp
 +++ b/Code/BF2/IO/Console/Console.cpp
 @@ -15,6 +15,10 @@
@@ -7663,7 +7663,7 @@ index 4a9a4639..185cdd12 100644
      --m_depth;
      m_currentLevel = &m_levels[m_depth];
      return true;
-@@ -1593,6 +1760,43 @@ bool OldConsole::runFullAccess(const std::string& file,
+@@ -1593,6 +1760,49 @@ bool OldConsole::runFullAccess(const std::string& file,
      return ok;
  }
  
@@ -7672,6 +7672,11 @@ index 4a9a4639..185cdd12 100644
 +// tis_init.con, stored it. In Project Reality a hidden button runs that script, and only with the mod's Windows
 +// launcher; without it the store holds zeros and the picture stays black. So the engine runs tis_init.con itself, right
 +// before thermal vision first changes (or puts back) the light of a level. Mods without that script are not affected.
++// Android port: s_thermalVision is what the THERMAL button of the touch controls shows and switches
++// (Menu/BF2HudManagerUpdate.cpp).
++bool s_thermalVision = false;
++bool thermalVisionOn() { return s_thermalVision; }
++
 +namespace {
 +bool s_normalLightStored = false;
 +
@@ -7686,12 +7691,13 @@ index 4a9a4639..185cdd12 100644
 +    if (scriptIs(script, "/init.con"))                   // a level's own light follows: what is stored is the last level's
 +    {
 +        if (compareIgnoreCase(script.c_str(), "levels/", 7) == 0 || script.find("/Levels/") != std::string::npos)
-+            s_normalLightStored = false;
++            s_normalLightStored = s_thermalVision = false;
 +        return;
 +    }
 +    const bool off = scriptIs(script, "/tis_off.con");
 +    if (!off && !scriptIs(script, "/tis_on.con"))
 +        return;
++    s_thermalVision = !off;
 +    if (!s_normalLightStored)
 +    {
 +        const std::string store = script.substr(0, script.rfind('/') + 1) + "tis_init.con";
@@ -7707,7 +7713,7 @@ index 4a9a4639..185cdd12 100644
  // Runs filePath through FileManager in a nested console scope and restores access afterward.
  // An input path without any dot receives .con; relative resolution uses m_workingPath when enabled.
  // Arguments become v_arg1..v_arg8 and v_noArg; the script's v_result is copied to result.
-@@ -1621,6 +1825,9 @@ bool OldConsole::run(const std::string& filePath,
+@@ -1621,6 +1831,9 @@ bool OldConsole::run(const std::string& filePath,
              fileName = m_workingPath + fileName;
      }
      fixPathDelimiters(fileName, '/');
@@ -7717,7 +7723,7 @@ index 4a9a4639..185cdd12 100644
  
      // FILEMODE_READ = 2. The third and fourth arguments are literal 0 and 2 in the binary;
      // [UNRESOLVED] what FileAccess 0 and flags 2 mean.
-@@ -1714,7 +1921,12 @@ bool OldConsole::run(const std::string& filePath,
+@@ -1714,7 +1927,12 @@ bool OldConsole::run(const std::string& filePath,
  
          // Pass the entire script to executeLine, which handles line splitting.
          std::string discarded;
@@ -7730,7 +7736,7 @@ index 4a9a4639..185cdd12 100644
  
          // The script's return value comes back through the variable, not through executeLine.
          exchangeVariable("v_result", result);
-@@ -1861,7 +2073,12 @@ bool OldConsole::include(const std::string& file,
+@@ -1861,7 +2079,12 @@ bool OldConsole::include(const std::string& file,
          // The whole file as one string, exactly as run() does it - the line splitting lives inside
          // executeLine. The five trailing flags are literal in both ports.
          std::string discarded;
@@ -8266,10 +8272,18 @@ index bdfe0de1..bf9493a7 100644
  } } }
  #endif
 diff --git a/Code/BF2/Menu/BF2HudManagerUpdate.cpp b/Code/BF2/Menu/BF2HudManagerUpdate.cpp
-index 960be141..fdde6f27 100644
+index 960be141..89386c49 100644
 --- a/Code/BF2/Menu/BF2HudManagerUpdate.cpp
 +++ b/Code/BF2/Menu/BF2HudManagerUpdate.cpp
-@@ -33,14 +33,58 @@
+@@ -19,6 +19,7 @@
+ #include "HudChat.h"
+ #include "HudBlinker.h"
+ #include "HudQuestionManager.h"
++#include "Bf2HudBuilder.h"
+ #include "../Game/IGameLogic.h"
+ #include "../Game/Objects/IPlayer.h"
+ #include "../Game/Objects/ICameraObject.h"
+@@ -33,14 +34,71 @@
  #include "../Core/System.h"
  #include "../Core/SettingsRepostitory.h"
  #if !defined(_M_IX86)
@@ -8314,6 +8328,19 @@ index 960be141..fdde6f27 100644
 +std::atomic<int> g_androidHeight{INT_MIN};
 +extern "C" int bf2AndroidHeightState() { return g_androidHeight.load(std::memory_order_relaxed); }
 +#endif
++
++#if !defined(_WIN32)
++#include <atomic>
++#include <cstdio>
++// [CHOSEN, not recovered] Android port: the THERMAL button of the touch controls. A press waits here for the engine
++// thread; the state goes back in the context word (publishAndroidPlayer).
++namespace {
++std::atomic<bool> g_androidThermalPress{false};
++std::atomic<int> g_androidThermal{0};            // bit 0: thermal vision can be switched here, 1: it is on, 2: the mod has it
++}
++extern "C" void bf2AndroidThermalPress() { g_androidThermalPress.store(true, std::memory_order_release); }
++namespace dice { namespace hfe { namespace io { bool thermalVisionOn(); } } }     // IO/Console/Console.cpp
++#endif
  
  namespace dice { namespace hfe {
  class IMenuLogic;
@@ -8328,7 +8355,7 @@ index 960be141..fdde6f27 100644
  namespace hud {
  namespace {
  // Retail stores the timer but compares the retained x87 result, before float
-@@ -127,10 +171,180 @@ std::string requestInUseMessage(int type)
+@@ -127,10 +185,218 @@ std::string requestInUseMessage(int type)
      default: return "";
      }
  }
@@ -8354,7 +8381,8 @@ index 960be141..fdde6f27 100644
 +//               PageDown); 11 commander; 12 squad leader; 13 in a squad; 14-15 the soldier's pose (0 stand,
 +//               1 crouch, 2 prone, 3 swim); 16-19 the vehicle's HUD type (0 tank, 1 APC, 2 helicopter,
 +//               3 jeep, 4 jet, 5 anti-air, 6 boat, 15 none); 20-21 what kind 5 holds on to (0 ladder,
-+//               1 zipline, 2 grappling rope).
++//               1 zipline, 2 grappling rope); 22 the mod offers thermal vision in this seat; 23 it is on;
++//               24 the mod has thermal vision (EDIT HUD shows its button in every vehicle).
 +world::IPlayerControlObject* androidControlOf(world::IObject* object)
 +{
 +    for (; object; object = object->getParent())
@@ -8486,7 +8514,9 @@ index 960be141..fdde6f27 100644
 +        if (player->getIsSquadLeader()) context |= 1u << 12;
 +        if (player->getSquadId() > 0) context |= 1u << 13;
 +    }
++    if (!player) g_androidThermalPress.store(false, std::memory_order_relaxed);   // a menu is up: too late for it
 +    if (question) context |= 1u << 10;
++    if (player) context |= static_cast<unsigned>(g_androidThermal.load(std::memory_order_relaxed)) << 22;
 +    seats |= (++s_frames & 0xffffu) << 16;
 +    state |= category << 24;
 +    state |= static_cast<unsigned>(hudMode & 31) << 27;
@@ -8496,6 +8526,41 @@ index 960be141..fdde6f27 100644
 +    g_androidContext.store(static_cast<int>(context), std::memory_order_relaxed);
 +    g_androidAttitude.store(static_cast<int>(attitude), std::memory_order_relaxed);
 +    g_androidHeight.store(height, std::memory_order_relaxed);
++}
++#endif
++#if !defined(_WIN32)
++// Switches thermal vision with the mod's own commands, as a click in its commo rose does.
++void updateThermal(BF2HudManager& hud, world::IPlayer* player, int guiIndex, float delta)
++{
++    static thermal::Switch s_switch;
++    static float s_askIn = 0.0f;                   // the mod's rules (up to 160 numbers) are asked 10 times a second
++    static bool s_offered = false;
++    static ThermalButton s_button;                 // the seat's button, kept for a press while looking around
++    static const void* s_object = 0;
++    static int s_index = 0;
++    const bool on = io::thermalVisionOn();
++    const bool pressed = g_androidThermalPress.exchange(false, std::memory_order_acquire);
++    world::IObject* const vehicle = player && player->getIsAlive() && !player->getIsManDown() ? player->getVehicle() : 0;
++    s_askIn -= delta;
++    if (s_askIn <= 0.0f || pressed || vehicle != s_object || guiIndex != s_index) {
++        s_askIn = 0.1f;
++        s_object = vehicle;
++        s_index = guiIndex;
++        const ThermalButton* const offer = vehicle ? thermal::offer() : 0;
++        s_offered = offer != 0;
++        if (offer) s_button = *offer;
++    }
++    const thermal::Seat seat = {vehicle, vehicle && vehicle != player->getDefaultVehicle(), guiIndex, s_offered};
++    const thermal::Switch::Act act = s_switch.update(seat, on, pressed, delta);
++    g_androidThermal.store((s_switch.here() ? 1 : 0) | (on ? 2 : 0) | (thermal::known() ? 4 : 0), std::memory_order_relaxed);
++    if (act == thermal::Switch::None) return;
++    const ThermalButton* const button = act == thermal::Switch::On ? &s_button : thermal::off();
++    if (!button) return;
++    std::fprintf(stderr, "[hud] thermal vision %s (HUD number %d): %s\n", act == thermal::Switch::On ? "on"
++                 : act == thermal::Switch::Off ? "off" : "ends with the seat", guiIndex, button->commands[0].c_str());
++    std::fflush(stderr);
++    for (std::size_t i = 0; i < button->commands.size() && (i == 0 || act != thermal::Switch::End); ++i)
++        hud.queueConsoleCommand(button->commands[i]);
 +}
 +#endif
  } // namespace
@@ -8509,7 +8574,17 @@ index 960be141..fdde6f27 100644
      if (menuLogic) return false;
      // [CHOSEN, not recovered] Issue #33: map/crosshair updates see the current projection.
      if (ref2System) ref2System->refreshHudLayout();
-@@ -244,6 +458,9 @@ void BF2HudManager::updateModeWidgets(float delta)
+@@ -167,6 +433,9 @@ bool BF2HudManager::update(float delta, world::IPlayer* player, Vec3 direction)
+             }
+             if (hudAmmo) hudAmmo->update(delta);
+             if (hudVehicleInformation) hudVehicleInformation->update(delta);
++#if !defined(_WIN32)
++            if (hudVehicleInformation) updateThermal(*this, player, hudVehicleInformation->getGuiIndex(), delta);
++#endif
+             ref2System->update(delta);
+             if (hudChat) hudChat->update(delta);
+             if (m_field104->getBool("ShowRankUpIcon") && subtractTimer(m_field234, delta, false))
+@@ -244,6 +513,9 @@ void BF2HudManager::updateModeWidgets(float delta)
  
  void BF2HudManager::updateNotifications(float delta)
  {
@@ -8520,10 +8595,121 @@ index 960be141..fdde6f27 100644
      m_field2dc->update(delta);
      updatePendingRequests(delta);
 diff --git a/Code/BF2/Menu/Bf2HudBuilder.cpp b/Code/BF2/Menu/Bf2HudBuilder.cpp
-index f2310ece..6495628e 100644
+index f2310ece..a7ed595e 100644
 --- a/Code/BF2/Menu/Bf2HudBuilder.cpp
 +++ b/Code/BF2/Menu/Bf2HudBuilder.cpp
-@@ -295,6 +295,9 @@ bool Bf2HudBuilder::setPictureNodeVariableTexture(std::string variable)
+@@ -49,6 +49,8 @@
+ #include "../External/BFMeme/System.h"
+ #include "../External/BFMeme/Node.h"
+ #include "../External/BFMeme/TypeDescriptor.h"
++#include <cstring>
++#include <map>
+ #include <new>
+ namespace dice { namespace hfe { namespace hud {
+ namespace {
+@@ -143,6 +145,101 @@ meme::BoolRefData* allocateBoolReference(bool* value)
+ }
+ }
+ 
++// [CHOSEN, not recovered] Android port: see ThermalButton in the header. The mods list the seats that have thermal vision
++// as show rules (GuiIndex) of the groups around the button, so those are asked. The button's own rule only tells on from
++// off, and the group around them all is the commo rose, which is closed while playing; its name has no "tis".
++namespace thermal {
++namespace {
++std::vector<ThermalButton> s_buttons;
++std::map<std::string, std::string> s_parents;       // the groups named after thermal vision
++meme::System* s_system = nullptr;
++
++bool contains(const std::string& text, const char* word)
++{
++    const std::size_t length = std::strlen(word);
++    for (std::size_t at = 0; at + length <= text.size(); ++at)
++        if (compareIgnoreCase(text.c_str() + at, word, length) == 0) return true;
++    return false;
++}
++
++bool shows(const std::string& group)
++{
++    meme::Bf2CullNode* const cull = builderCast<meme::Bf2CullNode>(s_system->findNamedObject((group + "CullNode").c_str()));
++    meme::Data* const rule = cull ? cull->getDataForHud() : nullptr;
++    return !rule || rule->getFloat(s_system) != 0.0f;
++}
++
++void addNode(meme::System* system, const std::string& parent, const std::string& name)
++{
++    if (system != s_system) {                       // a new HUD
++        s_system = system;
++        s_buttons.clear();
++        s_parents.clear();
++    }
++    if (contains(name, "tis")) s_parents[name] = parent;
++}
++
++void addClick(meme::System* system, const std::string& name, const std::string& parent, const std::string& command)
++{
++    if (system != s_system) return;
++    for (ThermalButton& button : s_buttons)
++        if (button.name == name) {
++            for (const std::string& known : button.commands) if (known == command) return;
++            button.commands.push_back(command);
++            return;
++        }
++    const bool on = contains(command, "tis_on.con");
++    if (on || contains(command, "tis_off.con"))
++        s_buttons.push_back(ThermalButton{name, parent, {command}, on});
++}
++}
++
++const ThermalButton* offer()
++{
++    for (const ThermalButton& button : s_buttons) {
++        if (!button.on) continue;
++        bool here = true;
++        std::string group = button.parent;
++        for (int depth = 0; here && depth < 8; ++depth) {
++            const std::map<std::string, std::string>::const_iterator known = s_parents.find(group);
++            if (known == s_parents.end()) break;
++            here = shows(group);
++            group = known->second;
++        }
++        if (here) return &button;
++    }
++    return nullptr;
++}
++
++const ThermalButton* off()
++{
++    for (const ThermalButton& button : s_buttons) if (!button.on) return &button;
++    return nullptr;
++}
++
++bool known()
++{
++    for (const ThermalButton& button : s_buttons) if (button.on) return true;
++    return false;
++}
++
++Switch::Act Switch::update(const Seat& seat, bool on, bool pressed, float delta)
++{
++    if (seat.object && seat.offered) {
++        m_seat = seat.object;
++        m_here = true;
++    } else if (!seat.object || !seat.vehicle || seat.object != m_seat || seat.guiIndex != 0) {
++        m_here = false;
++    }                                               // else a look around in the same seat: nothing changes
++    m_gone = on && !m_here ? m_gone + delta : 0.0f;
++    if (pressed && on) return Off;
++    if (pressed && m_here) return On;
++    if (m_gone < 0.3f) return None;                 // a weapon or camera change may pass through other numbers
++    m_gone = 0.0f;
++    return End;
++}
++}
++
+ Bf2HudBuilder::Bf2HudBuilder()
+     : m_system(nullptr), m_field008(0), m_field00c(0), m_field010(0), m_field014(0),
+       m_field018("NULL"), m_field034("NULL"), m_field050("NULL"), m_field06c("NULL"),
+@@ -295,6 +392,9 @@ bool Bf2HudBuilder::setPictureNodeVariableTexture(std::string variable)
  {
      meme::Bf2PictureNode* picture = builderCast<meme::Bf2PictureNode>(m_field014);
      if (picture) {
@@ -8533,7 +8719,7 @@ index f2310ece..6495628e 100644
          const char** binding = static_cast<HudInformationLayer*>(g_hudInformationLayer)
              ->getStringByName(std::string(variable.c_str()));
          if (binding) return picture->setTextureNameBindingForHud(binding);
-@@ -408,6 +411,9 @@ bool Bf2HudBuilder::setBarNodeVariableTexture(int index, std::string variable)
+@@ -408,6 +508,9 @@ bool Bf2HudBuilder::setBarNodeVariableTexture(int index, std::string variable)
      if (m_system && variable != "") {
          meme::Bf2BarNode* bar = builderCast<meme::Bf2BarNode>(m_field014);
          if (bar) {
@@ -8543,7 +8729,7 @@ index f2310ece..6495628e 100644
              const char** binding = static_cast<HudInformationLayer*>(g_hudInformationLayer)
                  ->getStringByName(std::string(variable.c_str()));
              if (binding) return bar->setIndexedTextureBindingForHud(index, binding);
-@@ -557,6 +563,13 @@ bool Bf2HudBuilder::setCompassNodeTextureSize(int width, int height)
+@@ -557,6 +660,13 @@ bool Bf2HudBuilder::setCompassNodeTextureSize(int width, int height)
  // lookup uses formatted C text, whereas allocation concatenates the full name.
  bool Bf2HudBuilder::setNodeShowVariable(std::string name)
  {
@@ -8557,7 +8743,7 @@ index f2310ece..6495628e 100644
      bool* value = static_cast<HudInformationLayer*>(g_hudInformationLayer)
          ->getBoolByName(std::string(name.c_str()));
      if (value && m_system) {
-@@ -566,7 +579,9 @@ bool Bf2HudBuilder::setNodeShowVariable(std::string name)
+@@ -566,7 +676,9 @@ bool Bf2HudBuilder::setNodeShowVariable(std::string name)
              meme::Bf2CullNode* cull = builderCast<meme::Bf2CullNode>(existing);
              if (cull) {
                  meme::Data* data = builderCast<meme::Data>(cull->getDataForHud());
@@ -8568,7 +8754,7 @@ index f2310ece..6495628e 100644
                      // The construction path supplies BoolRefData; bind through its typed callback after the ancestry check.
                      static_cast<meme::BoolRefData*>(data)->bind(m_system, value);
                      return true;
-@@ -761,6 +776,12 @@ bool Bf2HudBuilder::createTextNode(std::string parent, std::string name,
+@@ -761,6 +873,12 @@ bool Bf2HudBuilder::createTextNode(std::string parent, std::string name,
  // result, not the attach.
  bool Bf2HudBuilder::setTextNodeString(std::string text)
  {
@@ -8581,6 +8767,74 @@ index f2310ece..6495628e 100644
      if (m_system && text != "") {
          meme::Bf2TextNode* node = builderCast<meme::Bf2TextNode>(m_field014);
          if (node) {
+@@ -1823,6 +1941,7 @@ bool Bf2HudBuilder::registerNode(std::string parent, meme::Node* node, meme::Obj
+     m_field050 = "NULL";
+     if (!m_system || !insertNode(parent, node, mode) || !node ||
+         !m_system->registerObject(node, nullptr)) return false;
++    if (node->slot_0x24() && node->getName()) thermal::addNode(m_system, parent, node->getName());   // Android port
+     if (data && m_system->registerObject(data, nullptr)) {
+         if (!setActiveObject(parent, std::string(data->getName()))) return false;
+         if (node->slot_0x24()) m_field050 = node->getName();
+@@ -1931,6 +2050,7 @@ bool Bf2HudBuilder::setButtonNodeConCmd(std::string command, int index)
+         meme::Bf2ButtonNode* node = builderCast<meme::Bf2ButtonNode>(m_field014);
+         if (node) {
+             meme::Action* const installed = node->getActionForHud(index);
++            if (index == 0) thermal::addClick(m_system, m_field018, m_field034, command);           // Android port
+             if (installed)
+                 return static_cast<meme::Bf2ActionListAction*>(installed)
+                     ->addAction(m_system, action);
+diff --git a/Code/BF2/Menu/Bf2HudBuilder.h b/Code/BF2/Menu/Bf2HudBuilder.h
+index 4d5414b2..52862028 100644
+--- a/Code/BF2/Menu/Bf2HudBuilder.h
++++ b/Code/BF2/Menu/Bf2HudBuilder.h
+@@ -5,10 +5,47 @@
+ #if !DEDICATED
+ #include <cstdint>
+ #include <string>
++#include <vector>
+ namespace dice { namespace meme { class System; class Object; class Node; class Bf2MenuMapNode; } }
+ namespace dice { namespace hfe { namespace hud {
+ class BF2HudManager;
+ 
++// [CHOSEN, not recovered] Android port: the thermal vision buttons a mod put into its commo rose (Project Reality, the
++// ThermalVision add-on), for the THERMAL button of the touch controls. offer() is the button that switches it on in the
++// current seat by the mod's own show rules, null when the mod offers none there; off() the button that ends it.
++struct ThermalButton
++{
++    std::string name, parent;
++    std::vector<std::string> commands;              // what a click runs: the mod's script first, then its sound
++    bool on;                                        // tis_on.con, else tis_off.con
++};
++namespace thermal {
++const ThermalButton* offer();
++const ThermalButton* off();
++bool known();                                       // the mod has such a button at all
++
++// Whether the THERMAL button is there, and when thermal vision ends by itself: Project Reality ends it when the player
++// leaves the seat only with its Windows launcher. Pure decisions, so they can be checked without a game.
++struct Seat
++{
++    const void* object;                             // the seat or body the player controls, 0 when dead or none
++    bool vehicle;                                   // a vehicle's seat
++    int guiIndex;                                   // the mod's number for its HUD; 0 while looking around or ducking
++    bool offered;                                   // the mod offers thermal vision there
++};
++class Switch
++{
++public:
++    enum Act { None, On, Off, End };                // Off: the player's press; End: by itself, without the sound
++    Act update(const Seat& seat, bool on, bool pressed, float delta);
++    bool here() const { return m_here; }
++private:
++    const void* m_seat = nullptr;                   // the last seat that had thermal vision; only compared
++    bool m_here = false;
++    float m_gone = 0.0f;                            // seconds without it while it is on
++};
++}
++
+ class Bf2HudBuilder
+ {
+ public:
 diff --git a/Code/BF2/Menu/Bf2MenuMapNode.cpp b/Code/BF2/Menu/Bf2MenuMapNode.cpp
 index 19fdbab9..fe5ed4bb 100644
 --- a/Code/BF2/Menu/Bf2MenuMapNode.cpp
@@ -10739,10 +10993,10 @@ index 216c2150..9c906579 100644
      ShaderObject(IDirect3DDevice9* d,bf2metal::Frame* f,bool v,std::shared_ptr<const bf2fx::Shader> r)
          : Life(d,f,v?"IDirect3DVertexShader9":"IDirect3DPixelShader9"),record(std::move(r)),vertex(v) {}
 diff --git a/Code/BF2/Platform/InputScript.cpp b/Code/BF2/Platform/InputScript.cpp
-index f323b5ce..48594ff2 100644
+index f323b5ce..c8dfafca 100644
 --- a/Code/BF2/Platform/InputScript.cpp
 +++ b/Code/BF2/Platform/InputScript.cpp
-@@ -22,6 +22,10 @@
+@@ -22,6 +22,11 @@
  #include <cstring>
  #include <fstream>
  #include <sstream>
@@ -10750,13 +11004,19 @@ index f323b5ce..48594ff2 100644
 +extern "C" void bf2AndroidPlaceHudPointer(float x, float y);
 +extern "C" int bf2AndroidHudPointer();
 +extern "C" void bf2AndroidHudRightClick();
++extern "C" void bf2AndroidThermalPress();
  
  namespace dice {
  namespace hfe {
-@@ -279,6 +283,24 @@ bool InputScript::parseLine(const std::string& raw, int number)
+@@ -279,6 +284,29 @@ bool InputScript::parseLine(const std::string& raw, int number)
          Step u{}; u.op = OpButtonUp; u.a = button; u.line = number; m_steps.push_back(u);
          addWaitFrames(5, number);
      }
++    else if (cmd == "thermal")
++    {
++        // [TEMP] thermal: the Android touch layer's THERMAL button.
++        Step t{}; t.op = OpThermal; t.line = number; m_steps.push_back(t);
++    }
 +    else if (cmd == "touch")
 +    {
 +        // [TEMP] touch X Y [1]: the Android touch layer's HUD click - the pointer placed at X Y (0..1 of the
@@ -10778,7 +11038,7 @@ index f323b5ce..48594ff2 100644
      else if (cmd == "pointer-scale") { args >> m_pointerScale; if (m_pointerScale <= 0) m_pointerScale = 1.2f; }
      else if (cmd == "pointer" || cmd == "hud-click")
      {
-@@ -543,6 +565,11 @@ void InputScript::tick(IInputScriptSink& sink)
+@@ -543,6 +571,12 @@ void InputScript::tick(IInputScriptSink& sink)
          case OpMoveBy:     sink.scriptMouseBy(s.x, s.y); break;
          case OpButtonDown: sink.scriptButton(s.a, true); break;
          case OpButtonUp:   sink.scriptButton(s.a, false); break;
@@ -10787,11 +11047,12 @@ index f323b5ce..48594ff2 100644
 +            bf2AndroidPlaceHudPointer(s.x, s.y);
 +            break;
 +        case OpTouchRightClick: bf2AndroidHudRightClick(); break;
++        case OpThermal: bf2AndroidThermalPress(); break;
          case OpWheel:      sink.scriptWheel(s.a * 120); break;
          case OpCapture:
              requestCapture(s.text);
 diff --git a/Code/BF2/Platform/InputScript.h b/Code/BF2/Platform/InputScript.h
-index d3c0e500..38febd67 100644
+index d3c0e500..e5a4eb52 100644
 --- a/Code/BF2/Platform/InputScript.h
 +++ b/Code/BF2/Platform/InputScript.h
 @@ -70,7 +70,7 @@ private:
@@ -10799,7 +11060,7 @@ index d3c0e500..38febd67 100644
          OpWaitFrames, OpWaitMs, OpWaitLog, OpKeyDown, OpKeyUp, OpText, OpMoveTo, OpMoveBy,
          OpButtonDown, OpButtonUp, OpWheel, OpCapture, OpLog, OpQuit, OpTimeout, OpEnd,
 -        OpAim, OpFace, OpWalkTo, OpWaitLogElse, OpLabel
-+        OpAim, OpFace, OpWalkTo, OpWaitLogElse, OpLabel, OpTouchPlace, OpTouchRightClick
++        OpAim, OpFace, OpWalkTo, OpWaitLogElse, OpLabel, OpTouchPlace, OpTouchRightClick, OpThermal
      };
      struct Step
      {

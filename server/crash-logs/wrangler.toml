@@ -1,0 +1,33 @@
+# The crash log inbox (worker.js, README.md). Deployed with Cloudflare's wrangler from this folder.
+name = "openbf2-logs"
+main = "index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+# where the logs are kept (30 days)
+[[kv_namespaces]]
+binding = "LOGS"
+id = "8eadd24cd6124f209a94cadcf0749ffc"
+
+# which errors are known, and how many people had them (errors.js)
+[[durable_objects.bindings]]
+name = "BOOK"
+class_name = "Book"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Book"]
+
+# every hour: the list of errors, and old entries go
+[triggers]
+crons = ["7 * * * *"]
+
+# at most 6 uploads a minute from one connection
+[[ratelimits]]
+name = "LIMIT"
+namespace_id = "1001"
+simple = { limit = 6, period = 60 }
+
+# no request logs: they would hold the senders' addresses
+[observability]
+enabled = false

@@ -31,13 +31,22 @@ without crashing, including the whole-map 64-player layers of community packs. T
   original map files are added (see [Online play](#online-play-openspy-bf2hub)).
 - Other mods added with the launcher's Add mods (Desert Conflict Xtended, Alpha Project).
 
+New in [v2026.12.28.6](https://github.com/sami16kazah/open-bf2-android/releases/tag/v2026.12.28.6), a test version: checked on a
+PC, not in a match on a phone yet:
+
+- **THERMAL button** beside CAM for mods with thermal vision (Project Reality, the ThermalVision add-on), in the seats where the
+  mod offers it: one tap on, one tap off. Thermal vision now ends by itself when you leave the seat. The wish of
+  [wiss2025](https://github.com/sami16kazah/open-bf2-android/issues/10).
+- **Crash logs without searching for files.** After a crash or an error the launcher asks whether it may send the log to the
+  developer. Nothing is sent without your yes (see [Crash logs](#crash-logs)).
+
 New in [v2026.12.28.5](https://github.com/sami16kazah/open-bf2-android/releases/tag/v2026.12.28.5), found with the logs of
 [wiss2025](https://github.com/sami16kazah/open-bf2-android/issues/10):
 
 - Project Reality no longer crashes on the first start after importing it. The launcher's bot settings damaged one of the mod's
   files, so the bots had no path maps. Other mods whose `AIDefault.ai` ends without a line break had the same problem.
 - Project Reality: the picture no longer stays black after switching thermal vision off (first in the test version
-  v2026.12.28.4). Switch it off before you leave the vehicle; it does not end by itself yet.
+  v2026.12.28.4). In that version, switch it off before you leave the vehicle.
 
 New in [v2026.12.28.3](https://github.com/sami16kazah/open-bf2-android/releases/tag/v2026.12.28.3), tried on a phone. Reports from
 other phones and mods are welcome:
@@ -277,6 +286,8 @@ How it works: [docs/bot-navigation.md](docs/bot-navigation.md).
     push. Past 60 degrees of lean the right stick turns it directly until it is nearly level. With tilt
     mode off the right stick turns the helicopter like a mouse and the left stick presses the collective.
     HOVER (H on a keyboard, a click of the left stick on a gamepad) switches between the two in flight;
+  - THERMAL, beside CAM, switches thermal vision on and off in mods that have it (Project Reality, the ThermalVision
+    add-on), in the seats where the mod offers it; it lights up while it is on and ends when you leave the seat;
   - LOOK in jets and helicopters is held, or a switch (launcher); the middle mouse button works it too, and
     as a switch B on a gamepad;
   - gyroscope aiming (launcher, off by default): turning and tilting the phone aims, on foot and in turrets: always,
@@ -367,7 +378,8 @@ How it works: [docs/bot-navigation.md](docs/bot-navigation.md).
   - `[GLES] [perf]`: every 10 seconds, the frame rate and where a frame's time goes (see
     [Performance and heat](#performance-and-heat)).
 
-  The launcher shows the last game's crash, or Android ending it for memory, with the log's path. Bug and
+  The launcher shows the last game's crash, or Android ending it for memory, with the log's path. It can send the log by itself
+  (see [Crash logs](#crash-logs)). Bug and
   device reports: see [Reporting a bug](#reporting-a-bug).
 
 ## Performance and heat
@@ -398,6 +410,20 @@ form and attach the log: `Android/data/io.github.sami16kazah.openbf2/files/openb
 over USB. The form asks for the phone, the build shown in the launcher, the graphics setting, the frame rate
 limit, the map and the log's `[android] device:` and `[GLES] gpu:` lines. Test reports from phones that work
 are welcome too.
+
+### Crash logs
+
+When a game crashed, froze, ran out of memory or quit with an error, the launcher asks whether it may send the log to the
+developer. Choose **Always send**, **Only this one** or **Never**; the launcher has a switch to change it later. Without your
+yes nothing is sent, and the log of a game that ended well is never sent. The same error is sent once from each phone.
+
+- In a log: the phone model and Android version, the app's settings, the mod and its file names, the map, and the game's messages.
+- Taken out on the phone: your player and profile names, passwords, CD keys, e-mail and network addresses. Names of other
+  players can still be in a mod's own messages.
+- The log goes to a private inbox at Cloudflare. It keeps only plain text in the app's own log format, and full
+  logs only of errors it does not know yet. It stores no network address, only a scrambled mark of it that tells a repeated
+  report from a new one. Logs and marks are deleted after 30 days. Its code is in [server/crash-logs](server/crash-logs).
+- The launcher then shows a code such as `K7F3QX`. Write it in your issue, and the log does not need to be attached.
 
 ## LAN games
 
