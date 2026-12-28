@@ -31,11 +31,13 @@ without crashing, including the whole-map 64-player layers of community packs. T
   original map files are added (see [Online play](#online-play-openspy-bf2hub)).
 - Other mods added with the launcher's Add mods (Desert Conflict Xtended, Alpha Project).
 
-New in [v2026.12.28.4](https://github.com/sami16kazah/open-bf2-android/releases/tag/v2026.12.28.4), a test version, not tried in
-a match yet:
+New in [v2026.12.28.5](https://github.com/sami16kazah/open-bf2-android/releases/tag/v2026.12.28.5), found with the logs of
+[wiss2025](https://github.com/sami16kazah/open-bf2-android/issues/10):
 
-- Project Reality: the picture no longer stays black after switching thermal vision off. Switch it off before you leave the
-  vehicle; it does not end by itself yet.
+- Project Reality no longer crashes on the first start after importing it. The launcher's bot settings damaged one of the mod's
+  files, so the bots had no path maps. Other mods whose `AIDefault.ai` ends without a line break had the same problem.
+- Project Reality: the picture no longer stays black after switching thermal vision off (first in the test version
+  v2026.12.28.4). Switch it off before you leave the vehicle; it does not end by itself yet.
 
 New in [v2026.12.28.3](https://github.com/sami16kazah/open-bf2-android/releases/tag/v2026.12.28.3), tried on a phone. Reports from
 other phones and mods are welcome:

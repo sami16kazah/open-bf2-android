@@ -27,7 +27,10 @@ def apply_mod(mod, bots, skill):
     block = (f"{BEGIN}\naiSettings.overrideMenuSettings 1\naiSettings.setMaxNBots {bots}\n"
              f"aiSettings.maxBotsIncludeHumans 0\naiSettings.setBotSkill {skill / 100:.2f}\n{END}\n")
     # after the stock defaults, so it wins
-    at = text.index("run BotNames.ai") if "run BotNames.ai" in text else len(text)
+    found = re.search(r"^run BotNames\.ai", text, flags=re.M)
+    if not found and text and not text.endswith("\n"):
+        text += "\n"                                  # Project Reality's file ends without a line break
+    at = found.start() if found else len(text)
     ai.write_text((text[:at] + block + "\n" + text[at:]).replace("\n", "\r\n"), encoding="latin-1")
     server = mod / "Settings/ServerSettings.con"
     if not server.is_file():

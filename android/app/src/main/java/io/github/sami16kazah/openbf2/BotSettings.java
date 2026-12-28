@@ -86,7 +86,12 @@ final class BotSettings {
                     + "\naiSettings.maxBotsIncludeHumans 0\naiSettings.setBotSkill "
                     + String.format(java.util.Locale.ROOT, "%.2f", skill / 100f) + "\n" + END + "\n";
             int at = text.indexOf("run BotNames.ai");   // after the stock defaults, so it wins
-            if (at < 0) at = text.length();
+            if (at < 0 || at > 0 && text.charAt(at - 1) != '\n') {
+                // Project Reality's file ends without a line break: the block's first line joined "run aipathfinding.ai",
+                // the bots had no path maps and the first game after an import crashed
+                if (!text.isEmpty() && !text.endsWith("\n")) text += "\n";
+                at = text.length();
+            }
             write(ai, (text.substring(0, at) + block + "\n" + text.substring(at)).replace("\n", "\r\n"));
             File server = new File(mod, "Settings/ServerSettings.con");
             if (server.isFile()) {
