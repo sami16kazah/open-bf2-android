@@ -8,3 +8,6 @@ android/build/
 android/local.properties
 OpenBF2.apk
 tools/play_pc.sh
+__pycache__/
+# wrangler's cache: names the Cloudflare account
+.wrangler/
