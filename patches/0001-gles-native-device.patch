@@ -7351,7 +7351,7 @@ index 51467bb0..f72280fe 100644
      rebuildPatches(false, viewDistance);
  
 diff --git a/Code/BF2/IO/Console/Console.cpp b/Code/BF2/IO/Console/Console.cpp
-index 4a9a4639..dda5f30a 100644
+index 4a9a4639..185cdd12 100644
 --- a/Code/BF2/IO/Console/Console.cpp
 +++ b/Code/BF2/IO/Console/Console.cpp
 @@ -15,6 +15,10 @@
@@ -7663,7 +7663,61 @@ index 4a9a4639..dda5f30a 100644
      --m_depth;
      m_currentLevel = &m_levels[m_depth];
      return true;
-@@ -1714,7 +1881,12 @@ bool OldConsole::run(const std::string& filePath,
+@@ -1593,6 +1760,43 @@ bool OldConsole::runFullAccess(const std::string& file,
+     return ok;
+ }
+ 
++#if !DEDICATED
++// [CHOSEN, not recovered] Thermal vision of mods: tis_off.con puts the normal light back from where the script beside it,
++// tis_init.con, stored it. In Project Reality a hidden button runs that script, and only with the mod's Windows
++// launcher; without it the store holds zeros and the picture stays black. So the engine runs tis_init.con itself, right
++// before thermal vision first changes (or puts back) the light of a level. Mods without that script are not affected.
++namespace {
++bool s_normalLightStored = false;
++
++bool scriptIs(const std::string& path, const char* name)
++{
++    const std::size_t length = std::strlen(name);
++    return path.size() >= length && compareIgnoreCase(path.c_str() + path.size() - length, name) == 0;
++}
++
++void storeNormalLight(OldConsole& console, const std::string& script, bool relativePaths)
++{
++    if (scriptIs(script, "/init.con"))                   // a level's own light follows: what is stored is the last level's
++    {
++        if (compareIgnoreCase(script.c_str(), "levels/", 7) == 0 || script.find("/Levels/") != std::string::npos)
++            s_normalLightStored = false;
++        return;
++    }
++    const bool off = scriptIs(script, "/tis_off.con");
++    if (!off && !scriptIs(script, "/tis_on.con"))
++        return;
++    if (!s_normalLightStored)
++    {
++        const std::string store = script.substr(0, script.rfind('/') + 1) + "tis_init.con";
++        std::string ignored;
++        s_normalLightStored = console.run((relativePaths ? "/" : "") + store, "", "", "", "", "", "", "", "", ignored);
++    }
++    if (off)
++        s_normalLightStored = false;
++}
++} // namespace
++#endif
++
+ // Runs filePath through FileManager in a nested console scope and restores access afterward.
+ // An input path without any dot receives .con; relative resolution uses m_workingPath when enabled.
+ // Arguments become v_arg1..v_arg8 and v_noArg; the script's v_result is copied to result.
+@@ -1621,6 +1825,9 @@ bool OldConsole::run(const std::string& filePath,
+             fileName = m_workingPath + fileName;
+     }
+     fixPathDelimiters(fileName, '/');
++#if !DEDICATED
++    storeNormalLight(*this, fileName, m_useRelativePaths);
++#endif
+ 
+     // FILEMODE_READ = 2. The third and fourth arguments are literal 0 and 2 in the binary;
+     // [UNRESOLVED] what FileAccess 0 and flags 2 mean.
+@@ -1714,7 +1921,12 @@ bool OldConsole::run(const std::string& filePath,
  
          // Pass the entire script to executeLine, which handles line splitting.
          std::string discarded;
@@ -7676,7 +7730,7 @@ index 4a9a4639..dda5f30a 100644
  
          // The script's return value comes back through the variable, not through executeLine.
          exchangeVariable("v_result", result);
-@@ -1861,7 +2033,12 @@ bool OldConsole::include(const std::string& file,
+@@ -1861,7 +2073,12 @@ bool OldConsole::include(const std::string& file,
          // The whole file as one string, exactly as run() does it - the line splitting lives inside
          // executeLine. The five trailing flags are literal in both ports.
          std::string discarded;

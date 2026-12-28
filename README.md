@@ -31,6 +31,12 @@ without crashing, including the whole-map 64-player layers of community packs. T
   original map files are added (see [Online play](#online-play-openspy-bf2hub)).
 - Other mods added with the launcher's Add mods (Desert Conflict Xtended, Alpha Project).
 
+New in [v2026.12.28.4](https://github.com/sami16kazah/open-bf2-android/releases/tag/v2026.12.28.4), a test version, not tried in
+a match yet:
+
+- Project Reality: the picture no longer stays black after switching thermal vision off. Switch it off before you leave the
+  vehicle; it does not end by itself yet.
+
 New in [v2026.12.28.3](https://github.com/sami16kazah/open-bf2-android/releases/tag/v2026.12.28.3), tried on a phone. Reports from
 other phones and mods are welcome:
 

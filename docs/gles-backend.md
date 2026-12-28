@@ -61,6 +61,9 @@ activity through its plain `main`. Android-only shims live in `android/compat` (
   Battlefield 2's own scripts need `var` too: the kits' `*_Common.con` set the distance of their simpler model with it.
 - Thermal vision in mods (Mosquill's "TR" scripts) depends on it: a button of the vehicle radio menu runs `tis_on.con`, which
   saves the light, fog, sky and smoke with `->`, sets its own and turns on `Renderer.tvEnabled`; `tis_off.con` puts them back.
+- Some mods save the normal light in a script of its own, `tis_init.con`, beside the other two. In Project Reality a hidden
+  button runs it, and only with the mod's Windows launcher; without it `tis_off.con` put back zeros and the picture stayed
+  black. The console runs that script itself before thermal vision first changes the light of a level (`storeNormalLight`).
 - A command that is refused leaves the variable as it was. `tis_off.con` asks for camera settings while a particle system is
   active and relies on that.
 - `>` in an `if` or `elseIf` compares; elsewhere it redirects the output.
