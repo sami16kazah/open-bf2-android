@@ -102,7 +102,8 @@ itself in the weapon change event, text with accents or color codes is no longer
   original once it is on the storage. Battlefield 2's own import (`GameFolder.java`) works the same way. The list the unpacking leaves (`installed.txt`) shows
   whether a USB copy missed files.
 - `PrMatch.java`: the server: the maps in the game folder with their modes and layers, the command line, and the two scripts
-  with the server's settings and maps that the engine reads (`BF2_PR_SERVER`, `BF2_PR_MAPS`). `LanGames.java` finds servers.
+  with the server's settings and maps that the engine reads (`BF2_PR_SERVER`, `BF2_PR_MAPS`). The engine starts with the
+  list's own first entry, so with its size (`GameServer.cpp`; until v2026.12.28 it put a copy without a size in front). `LanGames.java` finds servers.
 
 Profiles are kept apart from Battlefield 2's (`state-pr`), as on a PC: the default keys and settings differ.
 

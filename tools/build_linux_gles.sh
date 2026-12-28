@@ -15,8 +15,9 @@ ENGINE="$(command -v podman || command -v docker)"
       --mojo-patch /w/patches/mojoshader-glsl-sm14.patch \
       --mojo-patch /w/patches/mojoshader-texld-modifiers.patch \
       --output /w/out/nativefx-gles --jobs "$(nproc)" > /w/out/nativefx-gles.log 2>&1
+  tools/patch_shader_compiler.sh /w/out/nativefx-gles "$(nproc)"
   cmake -S engine --preset linux-client -B /w/out/linux-gles \
       -DBF2_DXVK_ROOT="$DXVK" -DBF2_FX_NATIVE_DEPS=/w/out/nativefx-gles \
-      -DBF2_LINUX_GLES=ON -DBF2_GLES_DIR=/w/gles > /w/out/linux-gles-configure.log
-  cmake --build /w/out/linux-gles --target bf2_client -j "$(nproc)" > /w/out/linux-gles-build.log 2>&1 || { grep -nE "FAILED|error:|undefined reference|multiple definition" /w/out/linux-gles-build.log | head -40; exit 1; }
+      -DBF2_LINUX_GLES=ON -DBF2_GLES_DIR=/w/gles -DBF2_NAVMESH_DIR=/w/navmesh > /w/out/linux-gles-configure.log
+  cmake --build /w/out/linux-gles --target bf2_client bf2_aidll -j "$(nproc)" > /w/out/linux-gles-build.log 2>&1 || { grep -nE "FAILED|error:|undefined reference|multiple definition" /w/out/linux-gles-build.log | head -40; exit 1; }
   ls -la /w/out/linux-gles/bin_linux/bf2_client'

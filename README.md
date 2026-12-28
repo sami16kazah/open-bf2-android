@@ -31,6 +31,19 @@ without crashing, including the whole-map 64-player layers of community packs. T
   original map files are added (see [Online play](#online-play-openspy-bf2hub)).
 - Other mods added with the launcher's Add mods (Desert Conflict Xtended, Alpha Project).
 
+New in [v2026.12.28.2](https://github.com/sami16kazah/open-bf2-android/releases/tag/v2026.12.28.2). It is a test version: the bots' routes were checked on the map
+files, but nothing in this list was tried in a match yet. Please report how it goes:
+
+- **Bots on the whole 32 and 64-player maps.** The app makes the missing navigation data on your device, from your own
+  game files, the first time such a map loads (see [64-player maps](#64-player-maps)).
+- Mods whose Python files start with a line such as `coding: iso-8859-15` or `windows-1251` load without editing them.
+  Thanks to [wiss2025](https://github.com/sami16kazah/open-bf2-android/issues/10) for finding that line.
+- Mods such as BF2 2043 and BFP4F GO ended at their first match, because the shader compiler did not know one kind of
+  expression in their `nametag.fx`. It does now, so nobody has to swap that file by hand. If a mod's shader still does not
+  compile, Battlefield 2's own is used and the log names it (`[Shaders]`). Thanks to
+  [wiss2025](https://github.com/sami16kazah/open-bf2-android/issues/10) for the logs.
+- Project Reality servers with several maps start with the layer you chose, and play their first map once, not twice.
+
 New in [v2026.12.28](https://github.com/sami16kazah/open-bf2-android/releases/tag/v2026.12.28), most of it asked for in
 the [issues](https://github.com/sami16kazah/open-bf2-android/issues) or found in forks of this port. Tested on the PC
 version of the port; reports from phones are welcome:
@@ -138,27 +151,34 @@ Tried so far, on the PC version of the port unless noted:
 | 64-player singleplayer map packs | play, with bots on the whole map |
 
 Other mods may work: please report how it went in an [issue](https://github.com/sami16kazah/open-bf2-android/issues).
-A player reports AIX, IDF and BF2 2043 running with a raised effect limit and one line of the mod's Python turned off;
-the limit is raised in this port now, the Python part is not looked at yet.
+
+Reported by [a player](https://github.com/sami16kazah/open-bf2-android/issues/10) as playable: AIX, Rusmarins, IDF, BF2 2043,
+Iron Will, Heat of Battle and Extreme Deathmatch. They needed a raised effect limit and one line taken out of the mods' Python
+files, and the app does both itself now. Some also needed their `Nametag.fx` (in `Shaders_client.zip`) replaced with
+Battlefield 2's; since v2026.12.28.2 that should not be needed. Rusmarins needs Medium graphics or lower because of its
+large textures. Thermal vision in mods is reported not to work, and that is not solved yet.
 
 ## 64-player maps
 
-Battlefield 2 ships the bots' navigation data (where they can walk and drive) only for each map's 16-player area. On the
-original maps a 32 or 64-player game **with bots** therefore plays the 16-player area with more bots: on the big
-layout most of them would stand still at their bases. To play the whole map:
+Battlefield 2 ships the bots' navigation data (where they can walk and drive) only for each map's 16-player area. For 32 and
+64-player games with bots the app makes what is missing from your own game files, and bots play the real layout with all its
+flags and vehicles.
 
-- without bots, host or join a Conquest game (Multiplayer): it loads the real 32 and 64-player layouts;
-- with bots, add a community map pack that brings navigation data for the whole map (Add maps in the launcher).
+- It happens once for each map and size, while it loads: some seconds more the first time. The result is kept in the app's
+  folder (`Navigation`) and only loaded after that.
+- Map packs that bring navigation data for the whole map use their own.
+- Kubra Dam, Highway Tampa and Wake Island 2007 came without anything for bots and still have none.
+- On Zatar Wetlands, soldiers who start on the ship cannot walk off it, only leave in a vehicle.
+- This is new. If bots stand still or walk into something, please report the map, the size and the log.
+
+How it works: [docs/bot-navigation.md](docs/bot-navigation.md).
 
 ## In the app
 
 - Bots in singleplayer and in co-op games you host (LAN or internet), on every map at 16, 32 and 64
-  players. BF2's own navigation data for bots covers only each map's 16-player area, so on the original
-  maps 32/64-player bot games play the 16-player area (its border included) with more bots; bots cannot
-  move on the big conquest layouts. Community map packs that bring navigation data for the whole map
-  (16/32/64-player singleplayer packs, 64-player co-op layers) give 32/64 the full map, and their own
-  32/64 layers are kept: add them with Add maps. The layers are made on your own copy at import, and an
-  older import is repaired at the next launcher start.
+  players. On 32 and 64 players they play the whole map (see [64-player maps](#64-player-maps)). Community map
+  packs that bring their own 32/64 layers and navigation data keep them: add them with Add maps. The layers
+  are made on your own copy at import, and an older import is changed over at the next launcher start.
 - Add maps (launcher): pick a folder on the phone that holds maps (folders with a server.zip, such as a
   pack's Levels folder). Each map replaces the one of the same name once its copy is complete, and then
   gets its bot layers. Maps can also be copied from a PC over USB straight into
@@ -311,6 +331,7 @@ layout most of them would stand still at their bases. To play the whole map:
   date and commit. Besides the engine's own lines the log has:
   - `[level]`: the layer each level plays;
   - `[AI]`: the bots' strategic areas, and the route types a map lacks;
+  - `[NavMesh]`: how much of the layout the bots' navigation data knows, and what was made for it;
   - `[bots]`: spawns, refused spawns with the reason, deaths with who hit them and with what, revives,
     and every 20 s a summary per team (bots up, down and dead, moving or not, tickets, spawn groups
     open to bots);
@@ -434,6 +455,7 @@ your own copy of Project Reality: BF2 1.9. The port reads the game data from you
   device (from the macOS client) on Linux and Android with an OpenGL ES 3 backend, and add the port's
   fixes (bots that move and do not crash on 32/64-player maps, all weapons unlocked, mines after a map
   change), its speed-ups (the shader effect runtime, uploads, the frame rate limit) and its log lines.
+- `navmesh/`: makes the bots' navigation data for whole maps ([docs/bot-navigation.md](docs/bot-navigation.md)).
 - `gles/`: the OpenGL ES 3 bridge (`GlesBridge.cpp`) and the GLSL shader fix-ups (`GlslPatch.inc`).
 - `project-reality/`: what the engine needs for Project Reality (Python 2.7 and the functions its scripts call).
 - `android/`: the app. The launcher (`SetupActivity.java`) imports the game data, adds maps and mods, and
@@ -456,6 +478,7 @@ your own copy of Project Reality: BF2 1.9. The port reads the game data from you
   - `retail_levels.py`: the original map files for internet servers (see
     [Online play](#online-play-openspy-bf2hub)).
 - `docs/gles-backend.md`: design, status, and the reasons behind each fix.
+- `docs/bot-navigation.md`: how bots get to know the whole 32 and 64-player maps.
 - `docs/project-reality.md`: Project Reality: how to add and play it, what is missing, how it is built.
 
 The iPhone port of the same engine and app is a separate repository:
@@ -494,17 +517,20 @@ The PC build scripts use podman and the engine's own `tools/linux/Containerfile`
 
 - [kr4uzi](https://github.com/kr4uzi/OpenBF2) and contributors for OpenBF2.
 - [Ryan1490](https://github.com/Ryan1490/OpenBF2) for the crash and bot fixes taken over from their fork, with
-  those of AndreasLauvhjell and cassius23 in it.
+  those of AndreasLauvhjell and cassius23 in it, and for showing that Recast can make this game's navigation data.
 - [odayX2004](https://github.com/odayX2004/open-bf2-android): shaders without the alpha test, the sun's glare behind
   walls, the resolution choice and the frame rate display.
 - [khimic1010-pixel](https://github.com/khimic1010-pixel/open-bf2-android-gyroscope-normal-buttons): turrets that stop
   with the finger, the gyroscope while firing and its separate up and down speed, buttons that do not turn the view.
+- [Russianranger](https://github.com/Russianranger/openbf2): the fix for the first map of a Project Reality server. Their own
+  Android version for the AYN Thor uses this port's Project Reality client.
 - Everyone who opened an issue.
 
 ## Licences
 
 [OpenBF2](https://github.com/kr4uzi/OpenBF2) is licensed under the GPL-3.0 (`engine/LICENSE`). The app also contains SDL 3,
-OpenAL Soft and Python under their own licences. Battlefield 2 is a trademark of Electronic Arts, and Project
+OpenAL Soft, Python and [Recast](https://github.com/recastnavigation/recastnavigation) (Mikko Mononen and contributors) under
+their own licences. Battlefield 2 is a trademark of Electronic Arts, and Project
 Reality belongs to its team; this project is not connected with either.
 
 ---

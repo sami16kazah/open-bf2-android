@@ -66,6 +66,7 @@ done
       --mojo-patch /w/patches/mojoshader-texld-modifiers.patch \
       --output /w/out/android/nativefx --jobs $J
   fi
+  step "vkd3d-shader patch"; tools/patch_shader_compiler.sh /w/out/android/nativefx $J
   # an output folder from before the newest MojoShader patch: patch and rebuild that library in place
   N=/w/out/android/nativefx
   if patch -p1 -d $N/mojo-src --forward --dry-run < patches/mojoshader-texld-modifiers.patch > /dev/null 2>&1; then

@@ -32,6 +32,9 @@ is built from: Desert Conflict's Highway Tampa has it and no AI.ai, got bot laye
 load. A level without both gets no bot layers, and its desc's bot listings (ai="1", co-op, sp2, sp3) are removed.
 The Info folder is found in any case (Desert Conflict has "info").
 
+v13: 32/64-player bot games play the real 32/64 conquest layout again: the engine makes the navigation the level
+lacks when it loads such a layout (navmesh/, docs/bot-navigation.md). What v9 to v12 wrote is replaced.
+
     tools/map_sizes.py out/content
 """
 import re
@@ -40,7 +43,7 @@ import sys
 import zipfile
 from pathlib import Path
 
-MARK = ".mapsizes-v12"
+MARK = ".mapsizes-v13"
 GENERATED = b"generated from the control points (OpenBF2 Android port)"
 SP = {"32": "sp2", "64": "sp3"}          # sp1 (16) ships with the game
 MAPTYPE = re.compile(r"<maptype([^>]*)>(.*?)</maptype>", re.S)
@@ -132,7 +135,7 @@ def resolves(objects, areas):
 
 
 def copy_of16(z, names, objects):
-    """The objects are a copy of one of the level's 16-player layouts (what v9 wrote for 32/64)."""
+    """The objects are a copy of one of the level's 16-player layouts (what v9 to v12 wrote for 32/64)."""
     for src in ("sp1", "gpm_coop", "gpm_cq"):
         o = names.get(f"gamemodes/{src}/16/gameplayobjects.con")
         if o and z.read(o) == objects:
@@ -156,7 +159,7 @@ def shipped_layer(z, names, mode, size):
 
 
 def bot_layout16(z, names, mode, size):
-    """The 16-player bot layout to play at 32/64 players: (objects, areas) of sp1/16 or gpm_coop/16 (co-op first
+    """The 16-player bot layout, for 32/64 players where conquest's cannot be used: (objects, areas) of sp1/16 or gpm_coop/16 (co-op first
     for co-op) when its hand-made areas all name its control points; else conquest's 16-player layout with its
     own areas when they hold, otherwise generated ones. Never the layer being written itself."""
     for src in (("gpm_coop", "sp1") if mode == "gpm_coop" else ("sp1", "gpm_coop")):
@@ -211,7 +214,7 @@ def level(path):
                 old_area_data = z.read(old_areas) if old_areas else None
                 # a layout without control points is an empty placeholder (Dragon Valley, Highway Tampa)
                 stub = old_object_data is not None and not has_control_points(old_object_data)
-                # objects that get the best bot layer below: what an earlier version wrote here (at 32/64 a copy
+                # objects that get the best bot layer below: what v9 to v12 wrote here (at 32/64 a copy
                 # of a 16-player layout), or conquest's layout repeated without hand-made areas (a pack that copied
                 # conquest to co-op without areas: Morning Breeze). Any other objects came with the level or an
                 # addon (a community 32/64 layer brings its own navigation data) and are kept; generated areas
@@ -227,10 +230,13 @@ def level(path):
                 elif retail_areas:
                     new_objects, new_areas = object_data, cq_areas   # DICE made bot areas for this size
                 else:
-                    # the shipped navigation data covers only the 16-player area: 32/64-player bot games play
-                    # the 16-player bot layout with more bots (generated areas only as the last resort)
-                    bots = shipped_layer(z, names, mode, size) or bot_layout16(z, names, mode, size)
-                    new_objects, new_areas = bots if bots else (object_data, strategic_areas(object_data))
+                    # an addon's layer in the other bot mode, else at 32/64 the conquest layout itself: the engine
+                    # makes the navigation the level lacks. The 16-player bot layout only where neither works.
+                    made = strategic_areas(object_data)
+                    bots = shipped_layer(z, names, mode, size)
+                    if not bots and (size == "16" or not made):
+                        bots = bot_layout16(z, names, mode, size)
+                    new_objects, new_areas = bots if bots else (object_data, made)
                 if new_areas is None:             # no usable layer of this size: left as it was
                     continue
                 if new_objects != old_object_data:

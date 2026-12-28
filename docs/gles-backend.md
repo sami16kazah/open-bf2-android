@@ -47,6 +47,14 @@ vkd3d-shader and MojoShader; the engine is configured with `BF2_LINUX_CLIENT` + 
 activity through its plain `main`. Android-only shims live in `android/compat` (a no-op `curses.h`, a
 `pyconfig.h` override for arm64 bionic) and `android/jni` (working directory, in-game query).
 
+## Shaders of mods
+
+- `patches/vkd3d-minus-bool.patch`: vkd3d-shader 2.1 gives up on a minus in front of a true/false value (`1 - (a == b)`)
+  in shader models 1 to 3, with "SM1 - expression of type bool". The `nametag.fx` of some mods has one, so they ended at the
+  first match. `tools/patch_shader_compiler.sh` applies it to an output folder of `build-nativefx.py` and rebuilds the library.
+- An effect of a mod that still does not compile is replaced by the one of the same name from Battlefield 2's own
+  `Shaders_client.zip` (`readOriginalShader` in `Code/RendDX9Abi/EngineFile.cpp`). The log line starts with `[Shaders]`.
+
 ## MojoShader glsles3 fix-ups (gles/GlslPatch.inc)
 
 - vs_1_x `oFog` is declared `vec4 io_11_1` but written as a scalar: it becomes the float `io_11_0`.
@@ -171,6 +179,9 @@ Measured with a sampling profiler on the PC build (Project Reality, Gaza, 48 bot
       replaced since the last pass (copied over USB, or with Add maps) gets its layers at the next start.
       Checked offline: a pack map copied over a retail one and a new map are each processed alone, a
       start with nothing new processes nothing, and the result equals one full pass.
+      v13: the 32/64 bot layers are the conquest layouts of that size, because the engine now makes the navigation
+      data they need (docs/bot-navigation.md). Checked offline on the 20 original levels: 113 files change on top of
+      v12's output, a second pass changes nothing, and Java and Python agree.
 - [x] Bot route-finder crash on whole-map layers (engine patch, ClusterNodeManager::findBestPortalAndCost).
       When getNeighbourOfNode has tried a cluster's last portal it steps one further and asks for that
       portal's neighbour before its own bound check; retail reads the record after the cluster's block
@@ -542,4 +553,9 @@ Measured with a sampling profiler on the PC build (Project Reality, Gaza, 48 bot
       cassius23's) and from OpenBF2 itself: events of a bad client, route search bounds, squads whose members
       have no vehicle record, bots changing sides at the end of a round, kits with a missing item, scripts that
       fail inside a callback, sounds that outlive their object. Not taken: that fork's navigation meshes for
-      whole maps with its new bot logic (about 27,000 lines), which issue 5 would need.
+      whole maps with its new bot logic (about 27,000 lines); docs/bot-navigation.md is this port's own way.
+- [x] Text encodings of mods' Python files (engine patch, PythonHost::initialize; issue 10). Off Windows, Py_Initialize asks for
+      the codec of the locale before sys.path is set. The import of `encodings` fails, the registry counts as set up, and no
+      codec is ever found again: every file with a coding line other than utf-8 or iso-8859-1 ended in "no codec search
+      functions registered". `import encodings` right after sys.path is set registers them. Checked with the game's
+      libdice_py and pylib-2.3.4.zip: iso-8859-15, cp1252 and windows-1251 fail before and load after.

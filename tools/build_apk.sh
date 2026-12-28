@@ -31,7 +31,7 @@ BUILD_CODE=$(( ($(date -u +%s) - $(date -u -d 2026-01-01 +%s)) / 60 ))
         -DANDROID_STL=c++_shared -DANDROID_DISABLE_FORMAT_STRING_CHECKS=ON \
         -DBF2_FRONTIER_DEFAULT_CONTINUE=ON \
         -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTING=OFF -DCMAKE_FIND_ROOT_PATH=$P \
-        -DBF2_LINUX_CLIENT=ON -DBF2_LINUX_GLES=ON -DBF2_GLES_DIR=/w/gles -DBF2_ANDROID_COMPAT_DIR=/w/android/compat \
+        -DBF2_LINUX_CLIENT=ON -DBF2_LINUX_GLES=ON -DBF2_GLES_DIR=/w/gles -DBF2_NAVMESH_DIR=/w/navmesh -DBF2_ANDROID_COMPAT_DIR=/w/android/compat \
         -DBF2_ANDROID_SOURCES=/w/android/jni/AndroidJni.cpp \
         -DBF2_DXVK_ROOT="$DXVK" -DBF2_FX_NATIVE_DEPS=/w/out/android/nativefx \
         -DSDL3_DIR=$P/lib/cmake/SDL3 -DJPEG_INCLUDE_DIR=$P/include -DJPEG_LIBRARY=$P/lib/libjpeg.a \

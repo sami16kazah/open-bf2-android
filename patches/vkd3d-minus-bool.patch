@@ -1,0 +1,27 @@
+vkd3d-shader 2.1 gives up on a minus in front of a true/false value for shader models 1 to 3
+("SM1 - expression of type bool"). The nametag.fx of some mods has one. Direct3D's own compiler takes it as 0 or 1.
+
+--- a/libs/vkd3d-shader/hlsl.y
++++ b/libs/vkd3d-shader/hlsl.y
+@@ -1710,11 +1710,19 @@
+         enum hlsl_ir_expr_op op, struct hlsl_ir_node *arg, const struct vkd3d_shader_location *loc)
+ {
+     struct hlsl_ir_node *args[HLSL_MAX_OPERANDS] = {arg};
++    struct hlsl_type *type = arg->data_type;
+ 
+-    if (arg->data_type->class == HLSL_CLASS_ERROR)
++    if (type->class == HLSL_CLASS_ERROR)
+         return arg;
+ 
+-    return add_expr(ctx, block, op, args, arg->data_type, loc);
++    /* Minus a bool is an int, as in "1 - (a == b)". */
++    if (op == HLSL_OP1_NEG && hlsl_is_numeric_type(type) && type->e.numeric.type == HLSL_TYPE_BOOL)
++    {
++        type = hlsl_get_numeric_type(ctx, type->class, HLSL_TYPE_INT, type->e.numeric.dimx, type->e.numeric.dimy);
++        args[0] = add_implicit_conversion(ctx, block, arg, type, loc);
++    }
++
++    return add_expr(ctx, block, op, args, type, loc);
+ }
+ 
+ static struct hlsl_ir_node *add_unary_bitwise_expr(struct hlsl_ctx *ctx, struct hlsl_block *block,

@@ -1,8 +1,8 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index a74642ee..4820de79 100644
+index a74642ee..69409c09 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -8,14 +8,35 @@ if(POLICY CMP0141)
+@@ -8,14 +8,37 @@ if(POLICY CMP0141)
  endif()
  
  project(BF2Rebuilt LANGUAGES C CXX)
@@ -32,6 +32,8 @@ index a74642ee..4820de79 100644
 +    add_compile_definitions(BF2_PROJECT_REALITY=1)
 +    include_directories("${BF2_PROJECT_REALITY_DIR}")
 +endif()
++# [CHOSEN, not recovered] The bots' navigation for whole levels (docs/bot-navigation.md of the Android port): the port's navmesh/.
++set(BF2_NAVMESH_DIR "" CACHE PATH "Navigation maker of the AI library: its directory (NavBuilder.cpp, recast/)")
  if(BF2_LINUX_CLIENT)
 -    if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux" OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
 +    # [CHOSEN, not recovered] Android port: Android is a Linux target (bionic, NDK clang).
@@ -39,7 +41,7 @@ index a74642ee..4820de79 100644
          message(FATAL_ERROR "BF2_LINUX_CLIENT requires a 64-bit Linux toolchain")
      endif()
      if(NOT CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64|aarch64|arm64)$")
-@@ -27,6 +48,16 @@ if(BF2_LINUX_CLIENT)
+@@ -27,6 +50,16 @@ if(BF2_LINUX_CLIENT)
      find_package(OpenSSL REQUIRED COMPONENTS Crypto)
      find_package(Python3 REQUIRED COMPONENTS Interpreter)
  endif()
@@ -56,7 +58,7 @@ index a74642ee..4820de79 100644
  # [CHOSEN, not recovered] Release packaging (owner decision 2026-11-14): CI's release configure steps
  # turn this ON so the plugin kit's frontier trap (Code/RendDX9Abi/Frontier.cpp) logs and continues
  # when its env var is unset. OFF - dev builds and every gate - keeps the armed (abort) default. An
-@@ -64,7 +95,7 @@ set(BF2_BUILD_MACOS OFF)
+@@ -64,7 +97,7 @@ set(BF2_BUILD_MACOS OFF)
  set(BF2_BUILD_POSIX OFF)
  if(MSVC)
      # The two Windows configurations, selected by pointer width below.
@@ -65,7 +67,7 @@ index a74642ee..4820de79 100644
      set(BF2_BUILD_LINUX ON)
      set(BF2_BUILD_POSIX ON)
  elseif(CMAKE_SYSTEM_NAME STREQUAL "Darwin" AND CMAKE_CXX_COMPILER_ID MATCHES "Clang")
-@@ -611,7 +642,9 @@ endfunction()
+@@ -611,7 +644,9 @@ endfunction()
  # vendored PC/pyconfig.h; Linux uses the configure-generated pyconfig.h vendored under
  # External/python-embedded/linux/ (a chosen path - see that directory's README); macOS uses the
  # Darwin configure output vendored under External/python-embedded/macos/ ([CHOSEN, not recovered]).
@@ -76,7 +78,7 @@ index a74642ee..4820de79 100644
      set(BF2_PYTHON_INCLUDE_DIRS
          "${BF2_EXTERNAL_ROOT}/python-embedded/linux"
          "${BF2_EXTERNAL_ROOT}/python-embedded/py-src-2.3.4/Include"
-@@ -637,9 +670,15 @@ if(BF2_BUILD_LINUX)
+@@ -637,9 +672,15 @@ if(BF2_BUILD_LINUX)
      # the narrow libncurses.so.6 is a separate package on Debian-family systems and its dev symlink
      # is a linker script that fails when only the wide runtime exists. The status screen calls the
      # same functions in both.
@@ -95,7 +97,7 @@ index a74642ee..4820de79 100644
  elseif(BF2_BUILD_MACOS)
      # [CHOSEN, not recovered] The macOS SDK's system ncurses (libncurses.tbd) carries the same
      # entry points; the SDK has no separate libncursesw, so the wide variant is not requested.
-@@ -1088,7 +1127,9 @@ if(BF2_BUILD_POSIX)
+@@ -1088,7 +1129,9 @@ if(BF2_BUILD_POSIX)
      # libdice_py.so/.dylib - the embedded CPython 2.3.4 as a shared library, built beside `bf2`.
      # One build description serves both POSIX ports; it selects the platform's pyconfig.h itself.
      set(BF2_DICE_PY_OUTPUT_DIR "${BF2_DEDICATED_OUTPUT_DIR}")
@@ -106,7 +108,20 @@ index a74642ee..4820de79 100644
          add_subdirectory("${BF2_EXTERNAL_ROOT}/python-embedded/linux" "${CMAKE_BINARY_DIR}/dice_py")
      else()
          message(WARNING
-@@ -2183,7 +2224,8 @@ if(BF2_BUILD_MACOS OR BF2_LINUX_CLIENT)
+@@ -1281,6 +1324,12 @@ if(BF2_BUILD_POSIX)
+     bf2_set_image(bf2_aidll 1)
+     bf2_set_platform_compat(bf2_aidll)
+     target_compile_definitions(bf2_aidll PRIVATE BF2_IMAGE_AIDLL=1 BF2_PLATFORM_POSIX)
++    if(BF2_NAVMESH_DIR)
++        file(GLOB bf2_navmesh_sources CONFIGURE_DEPENDS "${BF2_NAVMESH_DIR}/NavBuilder.cpp" "${BF2_NAVMESH_DIR}/recast/Source/*.cpp")
++        target_sources(bf2_aidll PRIVATE "${BF2_ROOT}/AI/AIDLL/AI/AIPathFinding/NavMesh/NavMeshMaker.cpp" ${bf2_navmesh_sources})
++        target_include_directories(bf2_aidll PRIVATE "${BF2_NAVMESH_DIR}" "${BF2_NAVMESH_DIR}/recast/Include")
++        target_compile_definitions(bf2_aidll PRIVATE BF2_NAVMESH=1)
++    endif()
+     target_include_directories(bf2_aidll PRIVATE ${BF2_PYTHON_INCLUDE_DIRS})
+     target_link_libraries(bf2_aidll PRIVATE Threads::Threads ${CMAKE_DL_LIBS})
+     set_target_properties(bf2_aidll PROPERTIES
+@@ -2183,7 +2232,8 @@ if(BF2_BUILD_MACOS OR BF2_LINUX_CLIENT)
      endif()
      set_property(TARGET bf2_voipserver_client_objects PROPERTY FOLDER "BF2")
  
@@ -116,7 +131,7 @@ index a74642ee..4820de79 100644
          "${CMAKE_CURRENT_SOURCE_DIR}/Code/StaticPlugins/StaticPlugins.cpp"
          $<TARGET_OBJECTS:bf2_client_objects>
          $<TARGET_OBJECTS:bf2_voipserver_client_objects>
-@@ -2220,6 +2262,9 @@ if(BF2_BUILD_MACOS OR BF2_LINUX_CLIENT)
+@@ -2220,6 +2270,9 @@ if(BF2_BUILD_MACOS OR BF2_LINUX_CLIENT)
      if(TARGET dice_py)
          target_link_libraries(bf2_client PRIVATE dice_py)
      endif()
@@ -126,7 +141,7 @@ index a74642ee..4820de79 100644
      # [CHOSEN, not recovered] The client always links the renderer image (Metal on macOS, DXVK on
      # Linux). The former BF2_MACOS_LINK_RENDDX9 switch dated from the renderer-free stages of the
      # macOS port and is gone: a client without RendDX9 cannot get past the first movie.
-@@ -2234,7 +2279,11 @@ if(BF2_BUILD_MACOS OR BF2_LINUX_CLIENT)
+@@ -2234,7 +2287,11 @@ if(BF2_BUILD_MACOS OR BF2_LINUX_CLIENT)
          # [CHOSEN, not recovered] System JPEG decoding in the prelinked renderer image.
          target_link_libraries(bf2_client PRIVATE "-framework ImageIO" "-framework CoreGraphics")
      else()
@@ -139,7 +154,7 @@ index a74642ee..4820de79 100644
      endif()
      target_compile_definitions(bf2_client PRIVATE BF2_STATIC_SWIFFPLAYER=1 BF2_STATIC_BF2AUDIO=1)
      bf2_prelink_static_plugin(bf2_client bf2_swiffplayer_static "${BF2_STATIC_PLUGIN_PRIVATE_SYMBOLS}")
-@@ -2422,6 +2471,9 @@ if(BF2_LINUX_CLIENT)
+@@ -2422,6 +2479,9 @@ if(BF2_LINUX_CLIENT)
      get_filename_component(BF2_CLIENT_DXVK_LIBDIR "${BF2_DXVK_LIBRARY}" DIRECTORY)
      set_property(TARGET bf2_client APPEND PROPERTY BUILD_RPATH "${BF2_CLIENT_DXVK_LIBDIR}")
      add_subdirectory(Code/Tests/linux_d3dx)
@@ -1304,10 +1319,35 @@ index 6d4d0529..43694430 100644
  
  // ELF 0x313650. Loads the level's cached height grid. Missing cache data leaves the map empty.
 diff --git a/Code/BF2/AI/AIDLL/AI/AIPathFinding/Cluster/ClusterGraph.cpp b/Code/BF2/AI/AIDLL/AI/AIPathFinding/Cluster/ClusterGraph.cpp
-index 178d3d57..98bd822c 100644
+index 178d3d57..4c3d111c 100644
 --- a/Code/BF2/AI/AIDLL/AI/AIPathFinding/Cluster/ClusterGraph.cpp
 +++ b/Code/BF2/AI/AIDLL/AI/AIPathFinding/Cluster/ClusterGraph.cpp
-@@ -940,6 +940,10 @@ float ClusterGraph::getCostBetweenClustersPortals(unsigned short cluster, unsign
+@@ -10,6 +10,7 @@
+ 
+ #include "../NavMesh/QuadTree.h"
+ #include "../NavMesh/GTSDataOptimiser.h"
++#include "../NavMesh/NavigationBytes.h"
+ #include "../Material/MaterialManager.h"
+ #include "../../Main/AISettingsInterfaces.h"
+ #include "../../AIUtils/checkPointer.h"
+@@ -814,6 +815,16 @@ void ClusterGraph::clean()
+ 
+ // ELF 0x314830. Loads a version-5 cluster graph. Unsupported versions leave the existing graph unchanged.
+ void ClusterGraph::readFromFile(io::File& file)
++{
++    readRecord(file);
++}
++
++void ClusterGraph::readFromMemory(NavigationBytes& bytes)
++{
++    readRecord(bytes);
++}
++
++template <class Source> void ClusterGraph::readRecord(Source& file)
+ {
+     int version = 0;
+     file.read(version);
+@@ -940,6 +951,10 @@ float ClusterGraph::getCostBetweenClustersPortals(unsigned short cluster, unsign
      const unsigned short within = static_cast<unsigned short>(
          pairs - tail + static_cast<unsigned short>(hi - lo));
      const int index = record.m_firstPortalCost + pairs * costType + within;
@@ -1318,6 +1358,29 @@ index 178d3d57..98bd822c 100644
      return m_portalCosts[index - 1];
  }
  
+diff --git a/Code/BF2/AI/AIDLL/AI/AIPathFinding/Cluster/ClusterGraph.h b/Code/BF2/AI/AIDLL/AI/AIPathFinding/Cluster/ClusterGraph.h
+index 06d8d667..09bd16eb 100644
+--- a/Code/BF2/AI/AIDLL/AI/AIPathFinding/Cluster/ClusterGraph.h
++++ b/Code/BF2/AI/AIDLL/AI/AIPathFinding/Cluster/ClusterGraph.h
+@@ -37,6 +37,8 @@ public:
+ 
+ typedef char ClusterPortalIsTheFileRecord[sizeof(ClusterPortal) == 20 ? 1 : -1];
+ 
++class NavigationBytes;
++
+ class ClusterGraph
+ {
+ public:
+@@ -58,6 +60,9 @@ public:
+ 
+     void clean();
+     void readFromFile(io::File& file);
++    // [CHOSEN, not recovered] Navigation the port made itself comes from memory (NavMeshMaker).
++    void readFromMemory(NavigationBytes& bytes);
++    template <class Source> void readRecord(Source& file);
+     void readGTSDataFromFile(QuadTree* quadTree, io::File& file);
+     void createPortals(int map, QuadTree* quadTree, float radius);
+     void buildClusterEdges(const Cluster&, unsigned short, QuadTree*, VertexClusterEdges&, ClusterEdges&);
 diff --git a/Code/BF2/AI/AIDLL/AI/AIPathFinding/Cluster/ClusterNodeManager.cpp b/Code/BF2/AI/AIDLL/AI/AIPathFinding/Cluster/ClusterNodeManager.cpp
 index c6ba4d6a..8625d96f 100644
 --- a/Code/BF2/AI/AIDLL/AI/AIPathFinding/Cluster/ClusterNodeManager.cpp
@@ -1378,11 +1441,589 @@ index c6ba4d6a..8625d96f 100644
      const unsigned int neighbour =
          m_clusterGraph->getClusterPortal(cluster, costType, portal)->m_neighbourCluster;
      if (neighbour >= m_clusterGraph->m_numberOfClusters ||
+diff --git a/Code/BF2/AI/AIDLL/AI/AIPathFinding/NavMesh/NavMeshMaker.cpp b/Code/BF2/AI/AIDLL/AI/AIPathFinding/NavMesh/NavMeshMaker.cpp
+new file mode 100644
+index 00000000..a0452f3f
+--- /dev/null
++++ b/Code/BF2/AI/AIDLL/AI/AIPathFinding/NavMesh/NavMeshMaker.cpp
+@@ -0,0 +1,421 @@
++// [CHOSEN, not recovered] The game ships navigation (AIPathFinding/*.qtr, *.clb) for the 16-player part of its levels only;
++// outside it bots stand still. Once a level is loaded this counts how many places of the layout -- flags, spawn points,
++// vehicle spawners -- its navigation knows, and where that is too few makes one of the whole layout from what is loaded:
++// navmesh/NavBuilder.cpp does the work, BFNavigationSurvey.cpp describes the level and keeps the result for the next time.
++//
++// BF2_NAVMESH=off leaves the level's navigation alone, BF2_NAVMESH=make never uses it.
++
++#include "NavMeshMaker.h"
++
++#include "NavBuilder.h"             // BF2_NAVMESH_DIR
++#include "QuadTree.h"
++#include "QuadTreeManager.h"
++#include "../Material/MaterialManager.h"
++#include "../../AIStrategicEntity/AIStrategicArea.h"
++#include "../../AIStrategicEntity/AIStrategicObjectManager.h"
++#include "../../Main/AIPathfinding.h"
++#include "../../Main/AISettingsInterfaces.h"
++#include "../../Main/CommonSingletonServer.h"
++#include "../../AIKnowledge/AIMineManager.h"
++#include "../../../../AIInterface/BFKnowledge/BFGame.h"
++#include "../../../../AIInterface/BFKnowledge/BFObjectEnvironment.h"
++
++#include <algorithm>
++#include <cmath>
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
++#include <map>
++#include <memory>
++
++namespace dice {
++namespace hfe {
++namespace ai {
++namespace {
++
++typedef AIPathfinding::MapContainer Map;
++
++const unsigned int kVersion = 1;                // of the kept files: NavBuilder makes something else out of the same level
++const unsigned int kNothing = 0xFFFFFFFFu;
++const unsigned char kDeepWater = 4;
++const int kMaterials = 9;
++const float kEnough = 0.85f;                    // the share of the start points that the level's own navigation has to know
++const float kOrderSearch = 60.0f;               // an order position goes at most this far to get onto the mesh
++
++static_assert(sizeof(Vec3) == sizeof(navmesh::Point), "points are copied as bytes");
++
++IAIObjectEnvironment* environment()
++{
++    return static_cast<IAIObjectEnvironment*>(CommonSingletonServer::m_iaiObjectEnvironment);
++}
++
++IAISettings* aiSettings()
++{
++    return static_cast<IAISettings*>(CommonSingletonServer::m_iaiSettings);
++}
++
++bool isInfantry(const Map& map)
++{
++    return map.m_name.compare("Infantry") == 0;
++}
++
++// On the mesh, or `reach` metres from it at most. `materials` cannot be left out (QuadTreeNode::findPolygon).
++bool knows(const Map& map, MaterialManager& materials, const Vec3& position, float reach)
++{
++    unsigned int polygon = kNothing, island = kNothing;
++    if (map.getPolygon(position, polygon, island, &materials))
++        return true;
++    for (int ring = 1; ring <= 3; ++ring)
++        for (int i = 0; i < 8; ++i)
++        {
++            Vec3 probe = position;
++            probe.x += std::cos(i * 0.7853982f) * reach * ring / 3;
++            probe.z += std::sin(i * 0.7853982f) * reach * ring / 3;
++            if (map.getPolygon(probe, polygon, island, &materials))
++                return true;
++        }
++    return false;
++}
++
++int known(const Map& map, const std::vector<Vec3>& places, float reach)
++{
++    MaterialManager materials;      // all but blocked ground: boats start on deep water, which tanks cannot use
++    int count = 0;
++    for (std::size_t i = 0; i < places.size(); ++i)
++        count += knows(map, materials, places[i], reach);
++    return count;
++}
++
++// ---- what a kept file was made of
++
++struct Digest
++{
++    unsigned long long value;
++
++    Digest() : value(1469598103934665603ull) {}
++    void add(const void* data, std::size_t size)
++    {
++        const unsigned char* bytes = static_cast<const unsigned char*>(data);
++        for (; size >= 4; size -= 4, bytes += 4)
++        {
++            unsigned int word;
++            std::memcpy(&word, bytes, 4);
++            value = (value ^ word) * 1099511628211ull;
++            value ^= value >> 29;
++        }
++        for (; size; --size, ++bytes)
++            value = (value ^ *bytes) * 1099511628211ull;
++    }
++    template <class T> void add(const std::vector<T>& list)
++    {
++        const std::size_t size = list.size();
++        add(&size, sizeof(size));
++        if (size)
++            add(&list[0], size * sizeof(T));
++    }
++    // Records whose order says nothing (the engine numbers its objects as they come).
++    template <class T> void addUnordered(const std::vector<T>& list, std::size_t together)
++    {
++        unsigned long long sum = 0;
++        for (std::size_t i = 0; i + together <= list.size(); i += together)
++        {
++            Digest one;
++            one.add(&list[i], together * sizeof(T));
++            sum += one.value;
++        }
++        add(&sum, sizeof(sum));
++    }
++};
++
++unsigned long long digest(const navmesh::Survey& level, const navmesh::Settings& set, const std::vector<navmesh::Point>& seeds)
++{
++    Digest d;
++    d.add(&kVersion, sizeof(kVersion));
++    const float numbers[] = {set.cell, set.cellHeight, set.slope, set.stairs, set.step, set.headroom, set.radius, set.waterDepth, set.ford, set.maxEdge,
++                             set.heightError, set.clusterArea, static_cast<float>(set.clusterPolygons), set.seedDistance,
++                             set.smallestPiece, level.originX, level.originZ, level.step};
++    d.add(numbers, sizeof(numbers));
++    d.add(set.costs);
++    d.add(&level.width, sizeof(level.width));
++    d.add(level.heights);
++    d.add(level.water);
++    d.addUnordered(level.solids, 3);
++    d.addUnordered(level.waterMeshes, 3);
++    d.addUnordered(level.parts, 1);
++    for (std::size_t i = 0; i < level.areas.size(); ++i)
++    {
++        const unsigned int excludes = level.areas[i].excludes;
++        d.add(&excludes, sizeof(excludes));
++        d.add(level.areas[i].corners);
++    }
++    d.addUnordered(seeds, 1);
++    return d.value;
++}
++
++// ---- the level as NavBuilder wants it
++
++void copyPoints(const std::vector<Vec3>& from, std::vector<navmesh::Point>& to)
++{
++    to.resize(from.size());
++    if (!from.empty())
++        std::memcpy(static_cast<void*>(&to[0]), &from[0], from.size() * sizeof(Vec3));
++}
++
++void copySurvey(const IAIObjectEnvironment::NavigationSurvey& from, navmesh::Survey& to)
++{
++    to.originX = from.originX;
++    to.originZ = from.originZ;
++    to.step = from.step;
++    to.width = from.width;
++    to.depth = from.depth;
++    to.heights = from.heights;
++    to.water = from.water;
++    copyPoints(from.waterTriangles, to.waterMeshes);
++    for (std::size_t i = 0; i < from.parts.size(); ++i)
++    {
++        navmesh::Part part;
++        std::memcpy(part.place, from.parts[i].transform.m, sizeof(part.place));
++        std::memcpy(static_cast<void*>(&part.low), &from.parts[i].min, sizeof(part.low));
++        std::memcpy(static_cast<void*>(&part.high), &from.parts[i].max, sizeof(part.high));
++        to.parts.push_back(part);
++    }
++    for (std::size_t i = 0; i < from.areas.size(); ++i)
++    {
++        navmesh::Area area;
++        area.excludes = from.areas[i].excludes;
++        for (std::size_t k = 0; k < from.areas[i].points.size(); ++k)
++        {
++            area.corners.push_back(from.areas[i].points[k].x);
++            area.corners.push_back(from.areas[i].points[k].y);
++        }
++        to.areas.push_back(area);
++    }
++}
++
++MaterialManager* materialsOf(const std::string& vehicle)
++{
++    const int id = aiSettings()->getVehicle(vehicle);
++    return id < 0 ? 0 : aiSettings()->getVehicleMaterialManager(id);
++}
++
++navmesh::Settings settingsFor(const Map& map, float maxWaterDepth)
++{
++    const bool infantry = isInfantry(map);
++    navmesh::Settings set = infantry ? navmesh::Settings::infantry() : navmesh::Settings::vehicle();
++    // the slope of the level's own mesh. Its makers added the stairs by hand, which are steeper: Settings::stairs
++    set.slope = std::min(0.9f, std::max(map.getMaxSlope(), infantry ? 0.5235988f : 0.4712389f));
++    if (map.getHeadClearance() > 1.0f)
++        set.headroom = std::min(map.getHeadClearance(), 4.0f);
++    if (!infantry && map.getRadius() > 0.5f)
++        set.radius = std::min(map.getRadius(), set.radius);
++    set.waterDepth = std::min(1.5f, std::max(0.3f, maxWaterDepth));
++    for (std::size_t i = 0; i < map.m_clusterCostVehicles.size(); ++i)
++    {
++        MaterialManager* const materials = materialsOf(map.m_clusterCostVehicles[i]);
++        navmesh::Costs costs;
++        for (int m = 0; m < kMaterials; ++m)
++            costs.material[m] = materials && materials->isValidMaterial(static_cast<unsigned char>(m))
++                ? materials->getMaterialCost(static_cast<unsigned char>(m)) : -1.0f;
++        set.costs.push_back(costs);
++    }
++    return set;
++}
++
++// ---- a kept file: the size of the tree, the tree, the graph
++
++void pack(const navmesh::Result& from, std::vector<unsigned char>& to)
++{
++    const unsigned int size = static_cast<unsigned int>(from.tree.size());
++    to.resize(sizeof(size));
++    std::memcpy(&to[0], &size, sizeof(size));
++    to.insert(to.end(), from.tree.begin(), from.tree.end());
++    to.insert(to.end(), from.graph.begin(), from.graph.end());
++}
++
++bool unpack(const std::vector<unsigned char>& from, navmesh::Result& to)
++{
++    unsigned int size = 0;
++    if (from.size() < sizeof(size))
++        return false;
++    std::memcpy(&size, &from[0], sizeof(size));
++    if (size > from.size() - sizeof(size))
++        return false;
++    to.tree.assign(from.begin() + sizeof(size), from.begin() + sizeof(size) + size);
++    to.graph.assign(from.begin() + sizeof(size) + size, from.end());
++    return true;
++}
++
++} // namespace
++
++// The nearest place on the mesh that the map's vehicles can use on dry land.
++bool NavMeshMaker::nearestPlace(const QuadTree& tree, const MaterialManager& materials, const Vec3& from, Vec3& found)
++{
++    float best = kOrderSearch * kOrderSearch;
++    bool good = false;
++    for (unsigned int i = 0; i < static_cast<unsigned int>(tree.m_numberOfPolygons); ++i)
++    {
++        const Polygon& polygon = tree.m_polygons[i];
++        if (polygon.m_material >= kMaterials || polygon.m_material == kDeepWater
++            || !materials.isValidMaterial(polygon.m_material) || materials.getMaterialCost(polygon.m_material) >= 100)
++            continue;
++        const Vec3& first = tree.m_vertices[tree.m_vertexIndices[polygon.vertexOffset]];
++        if (std::fabs(first.x - from.x) > 2 * kOrderSearch || std::fabs(first.z - from.z) > 2 * kOrderSearch)
++            continue;
++        Vec3 centre = {0, 0, 0};
++        for (unsigned int k = 0; k < polygon.vertexCount; ++k)
++        {
++            const Vec3& corner = tree.m_vertices[tree.m_vertexIndices[polygon.vertexOffset + k]];
++            centre.x += corner.x / polygon.vertexCount;
++            centre.y += corner.y / polygon.vertexCount;
++            centre.z += corner.z / polygon.vertexCount;
++        }
++        // the edge's point closest to it, a little inwards
++        for (unsigned int k = 0; k < polygon.vertexCount; ++k)
++        {
++            const Vec3& a = tree.m_vertices[tree.m_vertexIndices[polygon.vertexOffset + k]];
++            const Vec3& b = tree.m_vertices[tree.m_vertexIndices[polygon.vertexOffset + (k + 1) % polygon.vertexCount]];
++            const float dx = b.x - a.x, dz = b.z - a.z, length = dx * dx + dz * dz;
++            const float t = length > 0 ? std::min(1.0f, std::max(0.0f, ((from.x - a.x) * dx + (from.z - a.z) * dz) / length)) : 0;
++            Vec3 at = {a.x + dx * t, a.y + (b.y - a.y) * t, a.z + dz * t};
++            const float inX = centre.x - at.x, inZ = centre.z - at.z, inwards = std::sqrt(inX * inX + inZ * inZ);
++            const float share = inwards > 0 ? std::min(0.5f, 0.75f / inwards) : 0;
++            at.x += inX * share;
++            at.y += (centre.y - at.y) * share;
++            at.z += inZ * share;
++            const float x = at.x - from.x, y = 2 * (at.y - from.y), z = at.z - from.z, distance = x * x + y * y + z * z;
++            if (distance < best)
++            {
++                best = distance;
++                found = at;
++                good = true;
++            }
++        }
++    }
++    return good;
++}
++
++void NavMeshMaker::placeOrders(const std::vector<AIPathfinding::MapContainer*>& maps)
++{
++    typedef std::map<std::string, AIStrategicArea*> Areas;
++    const Areas& areas = AIStrategicObjectManager::getInstance()->getStrategicAreas();
++    int moved = 0, missing = 0;
++    for (Areas::const_iterator it = areas.begin(); it != areas.end(); ++it)
++        for (std::size_t i = 0; i < maps.size(); ++i)
++        {
++            if (!maps[i]->m_quadTreeManager->getNumberOfIslands())
++                continue;
++            // absolute until AIStrategicArea::initOrderPoses
++            Vec3& position = it->second->m_orderPos[i].m_offset;
++            float radius = 0;
++            if (position.x == 0 && position.y == 0 && position.z == 0 && !it->second->getControlPointPosAndRadius(position, radius))
++                continue;
++            unsigned int polygon = kNothing, island = kNothing;
++            MaterialManager* const driver =
++                maps[i]->m_clusterCostVehicles.empty() ? 0 : materialsOf(maps[i]->m_clusterCostVehicles[0]);
++            if (!driver || maps[i]->getPolygon(position, polygon, island, driver))
++                continue;
++            Vec3 place;
++            if (nearestPlace(*maps[i]->m_quadTreeManager->getIsland(0), *driver, position, place))
++            {
++                position = place;
++                ++moved;
++            }
++            else
++                ++missing;
++        }
++    if (moved || missing)
++        std::fprintf(stderr, "[NavMesh] %d order positions moved onto the mesh, %d have none near\n", moved, missing);
++}
++
++void NavMeshMaker::levelLoaded()
++{
++    AIPathfinding* const pathfinding = static_cast<AIPathfinding*>(IAIPathfinding::instance);
++    const char* const wish = std::getenv("BF2_NAVMESH");
++    const bool off = wish && !std::strcmp(wish, "off"), always = wish && !std::strcmp(wish, "make");
++    if (off || !pathfinding || !environment() || !aiSettings() || aiSettings()->getMaxNBots() <= 0 || pathfinding->m_maps.empty()
++        || AIStrategicObjectManager::getInstance()->getStrategicAreas().empty())     // no bots without areas
++        return;
++
++    IAIGame* const game = static_cast<IAIGame*>(CommonSingletonServer::m_iaiGame);
++    std::vector<Vec3> walkers, drivers;
++    game->getControlPointPositions(walkers, 0);
++    game->getSpawnPointPositions(walkers, 0);
++    environment()->getVehicleSpawnerPositions(drivers, 0);
++
++    std::unique_ptr<IAIObjectEnvironment::NavigationSurvey> survey;
++    navmesh::Survey level;
++    for (std::size_t i = 0; i < pathfinding->m_maps.size(); ++i)
++    {
++        Map& map = *pathfinding->m_maps[i];
++        const bool infantry = isInfantry(map);
++        if ((!infantry && map.m_name.compare("Vehicle") != 0) || map.m_clusterCostVehicles.empty())
++            continue;
++        const std::vector<Vec3>& places = infantry ? walkers : drivers;
++        const float reach = infantry ? 4.0f : 10.0f;
++        const int before = known(map, places, reach);
++        const char* const name = map.m_name.c_str();
++        std::fprintf(stderr, "[NavMesh] %s: the level's navigation knows %d of %d places\n", name, before,
++                     static_cast<int>(places.size()));
++        if (places.empty() || (!always && before >= kEnough * places.size()))
++            continue;
++
++        if (!survey)
++        {
++            survey.reset(new IAIObjectEnvironment::NavigationSurvey);
++            environment()->surveyForNavigation(*survey);
++            copySurvey(*survey, level);
++        }
++        copyPoints(infantry ? survey->soldierTriangles : survey->vehicleTriangles, level.solids);
++        std::vector<navmesh::Point> seeds;
++        copyPoints(places, seeds);
++        const navmesh::Settings set = settingsFor(map, pathfinding->getMaxWaterDepth());
++        const unsigned long long id = digest(level, set, seeds);
++
++        navmesh::Result made;
++        std::vector<unsigned char> kept;
++        const bool old = environment()->loadNavigation(map.m_name, id, kept) && unpack(kept, made);
++        if (!old && !navmesh::build(level, set, seeds, made))
++        {
++            std::fprintf(stderr, "[NavMesh] %s: none made (%s), the level's stays\n", name, made.error.c_str());
++            continue;
++        }
++
++        QuadTreeManager* const own = map.m_quadTreeManager;
++        map.m_quadTreeManager = new QuadTreeManager;
++        map.m_quadTreeManager->loadQuadTrees(made.tree, made.graph);
++        const int after = known(map, places, reach);
++        if (after < before)
++        {
++            std::fprintf(stderr, "[NavMesh] %s: the one made knows only %d places, the level's stays\n", name, after);
++            delete map.m_quadTreeManager;
++            map.m_quadTreeManager = own;
++            continue;
++        }
++        delete own;
++        for (std::size_t k = 0; k < pathfinding->m_destroyableParts.size(); ++k)
++        {
++            const AIPathfinding::DestroyablePart& part = pathfinding->m_destroyableParts[k];
++            map.m_quadTreeManager->initializeDestroyableMapPart(static_cast<int>(k), part.walkable, part.minCorner, part.maxCorner,
++                                                                part.transformation);
++        }
++        // as MapContainer::loadQuadTrees
++        static_cast<IAIMineManager*>(CommonSingletonServer::m_iAIMineManager)
++            ->init(static_cast<IAIMineManager::MineType>(infantry ? 0 : 1), map.m_quadTreeManager->getNumberOfIslands());
++        if (old)
++            std::fprintf(stderr, "[NavMesh] %s: kept one loaded, it knows %d places\n", name, after);
++        else
++        {
++            std::fprintf(stderr, "[NavMesh] %s: made in %.1f s, it knows %d places: %d polygons, %d clusters, %.0f ha\n", name,
++                         made.seconds, after, made.polygons, made.clusters, made.area / 1.0e4f);
++            pack(made, kept);
++            environment()->saveNavigation(map.m_name, id, kept);
++        }
++        std::fflush(stderr);
++    }
++    placeOrders(pathfinding->m_maps);
++    std::fflush(stderr);
++}
++
++} // namespace ai
++} // namespace hfe
++} // namespace dice
+diff --git a/Code/BF2/AI/AIDLL/AI/AIPathFinding/NavMesh/NavMeshMaker.h b/Code/BF2/AI/AIDLL/AI/AIPathFinding/NavMesh/NavMeshMaker.h
+new file mode 100644
+index 00000000..4a35d711
+--- /dev/null
++++ b/Code/BF2/AI/AIDLL/AI/AIPathFinding/NavMesh/NavMeshMaker.h
+@@ -0,0 +1,34 @@
++// [CHOSEN, not recovered] Navigation for the layouts a level's own does not reach (docs/bot-navigation.md of the Android port).
++// Only in builds with BF2_NAVMESH_DIR.
++
++#ifndef AI_AIDLL_AI_AIPATHFINDING_NAVMESH_NAVMESHMAKER_H
++#define AI_AIDLL_AI_AIPATHFINDING_NAVMESH_NAVMESHMAKER_H
++
++#include "../../Main/AIPathfinding.h"
++
++#include <vector>
++
++namespace dice {
++namespace hfe {
++namespace ai {
++
++class MaterialManager;
++class QuadTree;
++
++class NavMeshMaker
++{
++public:
++    // Before the strategic areas and the pathfinding maps start: replaces the navigation of each map on which too many of
++    // the layout's start points are missing, and puts the bots' order positions on the mesh.
++    static void levelLoaded();
++
++private:
++    static void placeOrders(const std::vector<AIPathfinding::MapContainer*>& maps);
++    static bool nearestPlace(const QuadTree& tree, const MaterialManager& materials, const Vec3& from, Vec3& found);
++};
++
++} // namespace ai
++} // namespace hfe
++} // namespace dice
++
++#endif // AI_AIDLL_AI_AIPATHFINDING_NAVMESH_NAVMESHMAKER_H
+diff --git a/Code/BF2/AI/AIDLL/AI/AIPathFinding/NavMesh/NavigationBytes.h b/Code/BF2/AI/AIDLL/AI/AIPathFinding/NavMesh/NavigationBytes.h
+new file mode 100644
+index 00000000..60d70c0f
+--- /dev/null
++++ b/Code/BF2/AI/AIDLL/AI/AIPathFinding/NavMesh/NavigationBytes.h
+@@ -0,0 +1,42 @@
++// [CHOSEN, not recovered] Navigation records in memory, read with the two calls of io::File that QuadTree and ClusterGraph use.
++
++#ifndef AI_AIDLL_AI_AIPATHFINDING_NAVMESH_NAVIGATIONBYTES_H
++#define AI_AIDLL_AI_AIPATHFINDING_NAVMESH_NAVIGATIONBYTES_H
++
++#include <cstring>
++#include <vector>
++
++namespace dice {
++namespace hfe {
++namespace ai {
++
++class NavigationBytes
++{
++public:
++    explicit NavigationBytes(const std::vector<unsigned char>& bytes) : m_bytes(bytes), m_position(0) {}
++
++    unsigned int read(void* buffer, std::size_t size)
++    {
++        if (size > m_bytes.size() - m_position)
++        {
++            std::memset(buffer, 0, size);
++            return 0;
++        }
++        if (size)
++            std::memcpy(buffer, &m_bytes[m_position], size);
++        m_position += size;
++        return static_cast<unsigned int>(size);
++    }
++
++    template <class T> bool read(T& value) { return read(&value, sizeof(T)) == sizeof(T); }
++
++private:
++    const std::vector<unsigned char>& m_bytes;
++    std::size_t m_position;
++};
++
++} // namespace ai
++} // namespace hfe
++} // namespace dice
++
++#endif // AI_AIDLL_AI_AIPATHFINDING_NAVMESH_NAVIGATIONBYTES_H
+diff --git a/Code/BF2/AI/AIDLL/AI/AIPathFinding/NavMesh/QuadTree.cpp b/Code/BF2/AI/AIDLL/AI/AIPathFinding/NavMesh/QuadTree.cpp
+index d6aa1747..2cacf98a 100644
+--- a/Code/BF2/AI/AIDLL/AI/AIPathFinding/NavMesh/QuadTree.cpp
++++ b/Code/BF2/AI/AIDLL/AI/AIPathFinding/NavMesh/QuadTree.cpp
+@@ -2,6 +2,7 @@
+ 
+ #include "QuadTree.h"
+ #include "GTSDataOptimiser.h"
++#include "NavigationBytes.h"
+ 
+ // <iostream>'s ios_base::Init object is this TU's static initialisation and teardown (ELF
+ // 0x309940, __tcf_0 0x3099A0, _GLOBAL__I 0x3099D0).
+@@ -487,6 +488,16 @@ void QuadTree::clean()
+ 
+ // ELF 0x3016C0. Reads a version-3 navigation tree. Unsupported versions leave the existing tree unchanged.
+ void QuadTree::readFromFile(io::File& file)
++{
++    readRecord(file);
++}
++
++void QuadTree::readFromMemory(NavigationBytes& bytes)
++{
++    readRecord(bytes);
++}
++
++template <class Source> void QuadTree::readRecord(Source& file)
+ {
+     int version = 0;
+     file.read(version);
+diff --git a/Code/BF2/AI/AIDLL/AI/AIPathFinding/NavMesh/QuadTree.h b/Code/BF2/AI/AIDLL/AI/AIPathFinding/NavMesh/QuadTree.h
+index d52be58e..cba7e661 100644
+--- a/Code/BF2/AI/AIDLL/AI/AIPathFinding/NavMesh/QuadTree.h
++++ b/Code/BF2/AI/AIDLL/AI/AIPathFinding/NavMesh/QuadTree.h
+@@ -68,8 +68,11 @@ public:
+ 
+ typedef char DoublePolygonIsTheFileRecord[sizeof(DoublePolygon) == 32 ? 1 : -1];
+ 
++class NavigationBytes;
++
+ class QuadTree
+ {
++    friend class NavMeshMaker;      // [CHOSEN, not recovered]
+ public:
+     explicit QuadTree(unsigned int island);
+     ~QuadTree();
+@@ -77,6 +80,9 @@ public:
+     void clean();
+     void saveToFile(io::File& file);
+     void readFromFile(io::File& file);
++    // [CHOSEN, not recovered] Navigation the port made itself comes from memory (NavMeshMaker).
++    void readFromMemory(NavigationBytes& bytes);
++    template <class Source> void readRecord(Source& file);
+     void readGTSDataFromFileDoubles(io::File& file);
+     void readGTSDataFromFile(io::File& file);
+     void optimiseGTSData(ClusterGraph* graph);
 diff --git a/Code/BF2/AI/AIDLL/AI/AIPathFinding/NavMesh/QuadTreeManager.cpp b/Code/BF2/AI/AIDLL/AI/AIPathFinding/NavMesh/QuadTreeManager.cpp
-index 306b9e20..974ce4c1 100644
+index 306b9e20..a21fe775 100644
 --- a/Code/BF2/AI/AIDLL/AI/AIPathFinding/NavMesh/QuadTreeManager.cpp
 +++ b/Code/BF2/AI/AIDLL/AI/AIPathFinding/NavMesh/QuadTreeManager.cpp
-@@ -62,16 +62,28 @@ QuadTreeManager::~QuadTreeManager()
+@@ -13,6 +13,7 @@
+ #include <sstream>
+ 
+ #include "QuadTree.h"
++#include "NavigationBytes.h"
+ #include "../Cluster/ClusterGraph.h"
+ #include "../../AIUtils/checkPointer.h"
+ #include "../../Main/AIRandom.h"
+@@ -62,16 +63,28 @@ QuadTreeManager::~QuadTreeManager()
      unloadDebugClusterMeshes();
  }
  
@@ -1415,7 +2056,7 @@ index 306b9e20..974ce4c1 100644
  }
  
  // ELF 0x310F80.
-@@ -159,7 +171,7 @@ void QuadTreeManager::loadQuadTrees(const std::string& name)
+@@ -159,7 +172,7 @@ void QuadTreeManager::loadQuadTrees(const std::string& name)
      for (unsigned int island = 0; island < static_cast<unsigned int>(m_treeCount); ++island)
      {
          for (unsigned short cluster = 0;
@@ -1424,7 +2065,28 @@ index 306b9e20..974ce4c1 100644
               ++cluster)
          {
          }
-@@ -343,8 +355,8 @@ void QuadTreeManager::drawClusterNeighbourIndices(const Vec3& point)
+@@ -169,6 +182,20 @@ void QuadTreeManager::loadQuadTrees(const std::string& name)
+     quadTreeFile.close();
+ }
+ 
++// [CHOSEN, not recovered] The same from memory: one island, the contents of its .qtr and .clb.
++void QuadTreeManager::loadQuadTrees(const std::vector<unsigned char>& tree, const std::vector<unsigned char>& graph)
++{
++    destroyQuadTrees();
++    NavigationBytes treeBytes(tree), graphBytes(graph);
++    treeBytes.read(m_treeCount);
++    m_treeCount = 1;
++    QuadTree* const quadTree = checkPointer(new QuadTree(0));
++    quadTree->readFromMemory(treeBytes);
++    ClusterGraph* const clusterGraph = checkPointer(new ClusterGraph);
++    clusterGraph->readFromMemory(graphBytes);
++    m_quadTrees.push_back(std::make_pair(quadTree, clusterGraph));
++}
++
+ // ELF 0x30A700. Writes <level>/AIPathFinding/<name>.qtr and .clb: the island count (also stored in
+ // m_treeCount) to the tree file, then each island's tree and graph. Nothing is written
+ // unless both files open.
+@@ -343,8 +370,8 @@ void QuadTreeManager::drawClusterNeighbourIndices(const Vec3& point)
      const unsigned int islands = static_cast<unsigned int>(m_quadTrees.size());
      for (unsigned int island = 0; island < islands; ++island)
      {
@@ -1435,7 +2097,7 @@ index 306b9e20..974ce4c1 100644
          MaterialManager* materials =
              static_cast<IAISettings*>(CommonSingletonServer::m_iaiSettings)
                  ->getVehicleMaterialManager(1);
-@@ -393,7 +405,7 @@ void QuadTreeManager::buildDebugMeshes(const std::string&)
+@@ -393,7 +420,7 @@ void QuadTreeManager::buildDebugMeshes(const std::string&)
      unsigned int nextVertex = 0;
      for (unsigned int island = 0; island < islands; ++island)
      {
@@ -1444,7 +2106,7 @@ index 306b9e20..974ce4c1 100644
          const unsigned int polygonCount = tree->m_numberOfPolygons;
          vertexMap.clear();
          for (unsigned int polygon = 0; polygon < polygonCount; ++polygon)
-@@ -495,8 +507,8 @@ void QuadTreeManager::buildDebugClusterMeshes(const std::string&)
+@@ -495,8 +522,8 @@ void QuadTreeManager::buildDebugClusterMeshes(const std::string&)
      unsigned int nextVertex = 0;
      for (unsigned int island = 0; island < islands; ++island)
      {
@@ -1455,7 +2117,7 @@ index 306b9e20..974ce4c1 100644
          const unsigned int clusterCount = graph->m_numberOfClusters;
          vertexMap.clear();
          for (unsigned short cluster = 0; cluster < clusterCount; ++cluster)
-@@ -774,7 +786,10 @@ unsigned int QuadTreeManager::findPolygon(const Vec3& point, unsigned int& polyg
+@@ -774,7 +801,10 @@ unsigned int QuadTreeManager::findPolygon(const Vec3& point, unsigned int& polyg
  {
      for (unsigned int island = 0; island < m_quadTrees.size(); ++island)
      {
@@ -1467,7 +2129,7 @@ index 306b9e20..974ce4c1 100644
              return island;
      }
  
-@@ -782,14 +797,15 @@ unsigned int QuadTreeManager::findPolygon(const Vec3& point, unsigned int& polyg
+@@ -782,14 +812,15 @@ unsigned int QuadTreeManager::findPolygon(const Vec3& point, unsigned int& polyg
  }
  
  // ELF 0x30DFA0. Reuse a known polygon/island only when neither is the
@@ -1487,7 +2149,7 @@ index 306b9e20..974ce4c1 100644
              point, knownPolygon, allowedHeightDiff, materials))
          return findPolygon(point, polygon, materials, allowedHeightDiff);
  
-@@ -802,14 +818,14 @@ void QuadTreeManager::printPolygonsInNode(const Vec3& point, unsigned int& polyg
+@@ -802,14 +833,14 @@ void QuadTreeManager::printPolygonsInNode(const Vec3& point, unsigned int& polyg
                                            MaterialManager* materials, float allowedHeightDiff)
  {
      for (unsigned int island = 0; island < m_quadTrees.size(); ++island)
@@ -1504,7 +2166,7 @@ index 306b9e20..974ce4c1 100644
  }
  
  // ELF 0x30E140.
-@@ -817,7 +833,7 @@ void QuadTreeManager::getClusterPortals(unsigned int island, unsigned short clus
+@@ -817,7 +848,7 @@ void QuadTreeManager::getClusterPortals(unsigned int island, unsigned short clus
                                          unsigned short costType,
                                          std::list<ClusterPortal*>& portals) const
  {
@@ -1513,7 +2175,7 @@ index 306b9e20..974ce4c1 100644
  }
  
  // ELF 0x30E190. The island's tree only; no bounds check.
-@@ -825,7 +841,7 @@ void QuadTreeManager::getPolygonsInRadius(std::list<unsigned int>& polygons, uns
+@@ -825,7 +856,7 @@ void QuadTreeManager::getPolygonsInRadius(std::list<unsigned int>& polygons, uns
                                            unsigned int polygon, const Vec3& centre,
                                            float radius) const
  {
@@ -1522,7 +2184,7 @@ index 306b9e20..974ce4c1 100644
  }
  
  // ELF 0x30E1E0.
-@@ -833,7 +849,7 @@ void QuadTreeManager::getPolygonsInTriangle(std::list<unsigned int>& polygons, u
+@@ -833,7 +864,7 @@ void QuadTreeManager::getPolygonsInTriangle(std::list<unsigned int>& polygons, u
                                              unsigned int polygon, const Vec3& a, const Vec3& b,
                                              const Vec3& c) const
  {
@@ -1531,7 +2193,7 @@ index 306b9e20..974ce4c1 100644
  }
  
  // ELF 0x30E320. Forward to every island in ascending order, re-reading the vector
-@@ -843,45 +859,45 @@ void QuadTreeManager::initializeDestroyableMapPart(int mapPartId, bool initially
+@@ -843,45 +874,45 @@ void QuadTreeManager::initializeDestroyableMapPart(int mapPartId, bool initially
                                                     const Mat4& transformation)
  {
      for (unsigned int island = 0; island < m_quadTrees.size(); ++island)
@@ -1586,10 +2248,19 @@ index 306b9e20..974ce4c1 100644
  
  } // namespace ai
 diff --git a/Code/BF2/AI/AIDLL/AI/AIPathFinding/NavMesh/QuadTreeManager.h b/Code/BF2/AI/AIDLL/AI/AIPathFinding/NavMesh/QuadTreeManager.h
-index 05f81671..9eb0bb61 100644
+index 05f81671..2fc755a0 100644
 --- a/Code/BF2/AI/AIDLL/AI/AIPathFinding/NavMesh/QuadTreeManager.h
 +++ b/Code/BF2/AI/AIDLL/AI/AIPathFinding/NavMesh/QuadTreeManager.h
-@@ -86,6 +86,12 @@ public:
+@@ -56,6 +56,8 @@ public:
+     void destroyQuadTrees();
+     void saveQuadTrees(const std::string&);
+     void loadQuadTrees(const std::string&);
++    // [CHOSEN, not recovered] Navigation the port made itself comes from memory (NavMeshMaker).
++    void loadQuadTrees(const std::vector<unsigned char>& tree, const std::vector<unsigned char>& graph);
+     bool loadGTSData(const std::string&, int, int, int, float);
+     void recalculatePortalCosts(int);
+     void draw() const;
+@@ -86,6 +88,12 @@ public:
      void resetDestroyableMapParts();
      void validateNeighbourRelations() const;
  
@@ -1880,6 +2551,30 @@ index 2dc4cdd3..99308553 100644
          classManager->unregisterSimpleSingleton("IDPAIObjectCreator");
  }
  
+diff --git a/Code/BF2/AI/AIDLL/AI/Main/AIEventCourier.cpp b/Code/BF2/AI/AIDLL/AI/Main/AIEventCourier.cpp
+index bee618ac..06c9dc1a 100644
+--- a/Code/BF2/AI/AIDLL/AI/Main/AIEventCourier.cpp
++++ b/Code/BF2/AI/AIDLL/AI/Main/AIEventCourier.cpp
+@@ -2,6 +2,9 @@
+ #include <iostream>
+ 
+ #include "AIEventCourier.h"
++#ifdef BF2_NAVMESH
++#include "../AIPathFinding/NavMesh/NavMeshMaker.h"
++#endif
+ 
+ #include <string>
+ 
+@@ -478,6 +481,9 @@ void AIEventCourier::event_bridgeRemoved(IAIObject* object)
+ // ELF 0x399810. Initializes strategic areas before pathfinding maps.
+ void AIEventCourier::event_levelLoaded()
+ {
++#ifdef BF2_NAVMESH
++    NavMeshMaker::levelLoaded();        // [CHOSEN, not recovered] navigation for layouts the level's own does not reach
++#endif
+     AIStrategicObjectManager::getInstance()->postLoadInitAreas();
+     IAIPathfindingSetup::instance->initMaps();
+ 
 diff --git a/Code/BF2/AI/AIDLL/AI/Main/AIGuardLog.h b/Code/BF2/AI/AIDLL/AI/Main/AIGuardLog.h
 new file mode 100644
 index 00000000..c009a862
@@ -2002,7 +2697,7 @@ index 62594c74..e89a18bb 100644
              }
          }
 diff --git a/Code/BF2/AI/AIDLL/AI/Main/AIPathfinding.cpp b/Code/BF2/AI/AIDLL/AI/Main/AIPathfinding.cpp
-index 1daf04d8..73a742fd 100644
+index 1daf04d8..0378589a 100644
 --- a/Code/BF2/AI/AIDLL/AI/Main/AIPathfinding.cpp
 +++ b/Code/BF2/AI/AIDLL/AI/Main/AIPathfinding.cpp
 @@ -8,6 +8,7 @@
@@ -2082,6 +2777,37 @@ index 1daf04d8..73a742fd 100644
      return polygon != 0xFFFFFFFFu;
  }
  
+@@ -1776,6 +1810,8 @@ void AIPathfinding::initializeDestroyableMapPart(int& mapPartId, bool walkable,
+                                                  const Vec3& maxCorner, const Mat4& transformation)
+ {
+     mapPartId = m_nextDestroyableMapPartId++;
++    const DestroyablePart part = {walkable, minCorner, maxCorner, transformation};   // [CHOSEN, not recovered]
++    m_destroyableParts.push_back(part);
+     for (unsigned int i = 0; i < m_maps.size(); ++i)
+         m_maps[i]->m_quadTreeManager->initializeDestroyableMapPart(mapPartId, walkable, minCorner,
+                                                                   maxCorner, transformation);
+diff --git a/Code/BF2/AI/AIDLL/AI/Main/AIPathfinding.h b/Code/BF2/AI/AIDLL/AI/Main/AIPathfinding.h
+index 6c72b24e..fb38b600 100644
+--- a/Code/BF2/AI/AIDLL/AI/Main/AIPathfinding.h
++++ b/Code/BF2/AI/AIDLL/AI/Main/AIPathfinding.h
+@@ -236,6 +236,17 @@ public:
+     int getEquipmentTypeFromClusterCostType(int, unsigned short) const;
+ 
+ private:
++    friend class NavMeshMaker;
++    // [CHOSEN, not recovered] The destroyable map parts in the order of their ids: navigation that the port makes once the
++    // level is loaded (NavMeshMaker) has to know them too.
++    struct DestroyablePart
++    {
++        bool walkable;
++        Vec3 minCorner, maxCorner;
++        Mat4 transformation;
++    };
++    std::vector<DestroyablePart> m_destroyableParts;
++
+     // The original layout has base-interface vptrs at +0 and +4; secondary-base calls
+     // adjust this by four bytes.
+     /*   +8 */ bool m_activatePathfindingDebugTool;   // = false; reset clears it
 diff --git a/Code/BF2/AI/AIDLL/AI/Main/CommunicationHub.cpp b/Code/BF2/AI/AIDLL/AI/Main/CommunicationHub.cpp
 index 0bfe8edb..f1297b61 100644
 --- a/Code/BF2/AI/AIDLL/AI/Main/CommunicationHub.cpp
@@ -2317,6 +3043,344 @@ index 656bc596..21537dcb 100644
      // equal weights - the engine balances, not the AI.
      b = world::playerManager->getTeamToAddPlayer(1.0f, 1.0f);
  
+diff --git a/Code/BF2/AI/AIInterface/BFKnowledge/BFNavigationSurvey.cpp b/Code/BF2/AI/AIInterface/BFKnowledge/BFNavigationSurvey.cpp
+new file mode 100644
+index 00000000..15c7ca52
+--- /dev/null
++++ b/Code/BF2/AI/AIInterface/BFKnowledge/BFNavigationSurvey.cpp
+@@ -0,0 +1,332 @@
++// [CHOSEN, not recovered] The engine's side of the port's navigation maker (NavMeshMaker.cpp in the AI library,
++// docs/bot-navigation.md of the Android port): what the level looks like, and where the result is kept.
++//
++// Unlike getAllStaticCollisionMeshes, which served DICE's editor, this neither spawns nor destroys anything: it runs while a
++// level loads.
++
++#include "BFObjectEnvironment.h"
++
++#include "../../../Core/Ids.h"
++#include "../../../Core/SettingsRepostitory.h"
++#include "../../../Game/GameLogic/CombatArea.h"
++#include "../../../Game/GameLogic/CombatAreaManager.h"
++#include "../../../Game/Objects/DestroyableObjectTemplate.h"
++#include "../../../Game/Objects/IObject.h"
++#include "../../../Game/Objects/IObjectTemplate.h"
++#include "../../../Game/Objects/ObjectLayoutAccess.h"
++#include "../../../Game/Objects/ObjectSpawnerTemplate.h"
++#include "../../../Game/Utility/BuildNrUtil.h"
++#include "../../../Math/LocalBoundingBox.h"
++#include "../../../Physics/CollisionManager.h"
++#include "../../../Physics/CollisionMeshTemplate.h"
++#include "../../../Physics/Heightmap.h"
++#include "../../../Physics/HeightmapCluster.h"
++#include "../../../Physics/ICollisionMesh.h"
++#include "../../../Physics/IPhysicsNode.h"
++#include "../../../Physics/Material.h"
++#include "../../../Physics/MaterialManager.h"
++#include "../../../Platform/macOS/ClientPaths.h"
++#include "../../../Scene/Object/ObjectManager.h"
++#include "../../../Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"
++#include "zlib.h"
++
++#include <cctype>
++#include <cstdio>
++#include <cstring>
++#include <sys/stat.h>
++
++namespace dice {
++namespace hfe {
++
++namespace world {
++extern IBase* materialManager;
++extern IBase* heightmapCluster;
++}
++
++namespace ai {
++namespace {
++
++inline Vec3 place(const Vec3& p, const Mat4& m)
++{
++    Vec3 out;
++    out.x = p.x * m.m[0] + p.y * m.m[4] + p.z * m.m[8] + m.m[12];
++    out.y = p.x * m.m[1] + p.y * m.m[5] + p.z * m.m[9] + m.m[13];
++    out.z = p.x * m.m[2] + p.y * m.m[6] + p.z * m.m[10] + m.m[14];
++    return out;
++}
++
++// The mesh's triangles in world coordinates.
++void addMesh(world::ICollisionMesh* mesh, int lod, const Mat4& transform, std::vector<Vec3>& out)
++{
++    struct Face { unsigned short corners[3]; unsigned char unread[2]; };
++    const Vec3* const points = static_cast<const Vec3*>(mesh->getVertexVector(lod));
++    const Face* const faces = static_cast<const Face*>(mesh->getFaceVector(lod));
++    const int count = static_cast<int>(mesh->getVertexCount(lod)), faceCount = mesh->getFaceCount(lod);
++    if (!points || !faces || count <= 0)
++        return;
++    std::vector<Vec3> placed(static_cast<std::size_t>(count));
++    for (int i = 0; i < count; ++i)
++        placed[i] = place(points[i], transform);
++    for (int i = 0; i < faceCount; ++i)
++    {
++        const unsigned short* const c = faces[i].corners;
++        if (c[0] < count && c[1] < count && c[2] < count)
++            for (int k = 0; k < 3; ++k)
++                out.push_back(placed[c[k]]);
++    }
++}
++
++// The box's twelve triangles, wound as in the game's meshes.
++void addBox(const Vec3& low, const Vec3& high, const Mat4& transform, std::vector<Vec3>& out)
++{
++    static const unsigned char kFaces[36] = {0, 1, 3, 0, 3, 2, 4, 6, 7, 4, 7, 5, 0, 4, 5, 0, 5, 1,
++                                             2, 3, 7, 2, 7, 6, 0, 2, 6, 0, 6, 4, 1, 5, 7, 1, 7, 3};
++    Vec3 corners[8];
++    for (int i = 0; i < 8; ++i)
++    {
++        const Vec3 p = {(i & 4) ? high.x : low.x, (i & 2) ? high.y : low.y, (i & 1) ? high.z : low.z};
++        corners[i] = place(p, transform);
++    }
++    for (int i = 0; i < 36; ++i)
++        out.push_back(corners[kFaces[i]]);
++}
++
++bool isWater(world::IObject* object)
++{
++    std::vector<std::pair<std::string, unsigned int> >* const materials =
++        const_cast<world::IObjectTemplate*>(object->getTemplate())->getMaterialVector();
++    if (!materials)
++        return false;
++    for (std::size_t i = 0; i < materials->size(); ++i)
++    {
++        world::Material* const material =
++            static_cast<world::MaterialManager*>(world::materialManager)->getMaterialPtr((*materials)[i].second);
++        if (material && material->getHasWaterPhysics())
++            return true;
++    }
++    return false;
++}
++
++void addObject(world::IObject* object, IAIObjectEnvironment::NavigationSurvey& survey, int depth)
++{
++    if (depth > 8 || (object->getFlags() & 1) != 0 || object->getNotInAI())       // 1: switched off, as a wreck
++        return;
++    world::IPhysicsNode* const node = static_cast<world::IPhysicsNode*>(world::object_detail::LayoutAccess::physicsNode(object));
++    if (node && node->getIsMobile())
++        return;
++    const unsigned int type = object->getTemplate()->getClassID();
++    const Mat4& transform = object->getAbsoluteTransformation();
++    bool solid = type != world::CID_LadderTemplate;
++    if (type == world::CID_DestroyableObjectTemplate)
++    {
++        const world::DestroyableObjectTemplate* const destroyable = static_cast<const world::DestroyableObjectTemplate*>(
++            static_cast<world::IObjectTemplate*>(object->getTemplate()->queryInterface(world::IID_IObjectTemplate)));
++        if (destroyable->usedByAi)
++        {
++            DestroyableObject part;
++            part.initiallyWalkable = destroyable->initiallyWalkable;
++            part.min = Vec3{destroyable->minCorner[0], destroyable->minCorner[1], destroyable->minCorner[2]};
++            part.max = Vec3{destroyable->maxCorner[0], destroyable->maxCorner[1], destroyable->maxCorner[2]};
++            part.transform = transform;
++            survey.parts.push_back(part);
++            // a gate somebody can blow open: the way through it is there, closed (QuadTree::initializeDestroyableMapPart)
++            solid = destroyable->initiallyWalkable;
++        }
++    }
++    world::ICollisionMesh* const mesh =
++        static_cast<world::ICollisionMesh*>(world::object_detail::LayoutAccess::collisionMesh(object));
++    if (solid && mesh)
++    {
++        // 2 is what soldiers walk on and into (1 where a mesh has none), 1 what vehicles do
++        const bool soldiers = object->hasCollisionLod(2), vehicles = object->hasCollisionLod(1);
++        if (soldiers)
++            addMesh(mesh, 2, transform, survey.soldierTriangles);
++        if (vehicles)
++            addMesh(mesh, 1, transform, survey.vehicleTriangles);
++        if (!soldiers && !vehicles && object->hasCollisionLod(0) && isWater(object))
++            addMesh(mesh, 0, transform, survey.waterTriangles);
++    }
++    for (world::IObject* child = object->getChild(); child; child = world::object_detail::LayoutAccess::sibling(child))
++        addObject(child, survey, depth + 1);
++}
++
++// Fixed weapons do not stand there yet: a box where one will.
++void addSpawner(world::IObject* object, IAIObjectEnvironment::NavigationSurvey& survey)
++{
++    const world::ObjectSpawnerTemplate* const spawner = static_cast<const world::ObjectSpawnerTemplate*>(object->getTemplate());
++    for (unsigned int slot = 0; slot <= 2; ++slot)
++    {
++        world::IObjectTemplate* const what = world::objectTemplateManager->getTemplate(spawner->getObjectTemplate(slot));
++        world::SimpleObjectTemplate* const simple = what
++            ? static_cast<world::SimpleObjectTemplate*>(what->queryImplementation(world::CID_SimpleObjectTemplate)) : 0;
++        if (!simple || simple->getHasMobilePhysics())
++            continue;
++        const std::string& name = simple->getCollisionMesh();
++        const world::CollisionMeshTemplate* const mesh = name.empty() ? 0 : world::collisionManager->getCollisionMeshTemplate(name);
++        const LocalBoundingBox* const box = mesh && mesh->isLodValid(0, 1) ? mesh->getBoundingBox(0, 1) : 0;
++        if (!box)
++            continue;
++        addBox(box->m_min, box->m_max, object->getAbsoluteTransformation(), survey.soldierTriangles);
++        addBox(box->m_min, box->m_max, object->getAbsoluteTransformation(), survey.vehicleTriangles);
++        return;
++    }
++}
++
++// <client data>/Navigation/<mod>/<level>-<mode>-<size>-<map>.nav, without a client's own folder nothing.
++std::string keptFile(const std::string& map, bool create)
++{
++#if defined(BF2_LINUX_CLIENT) && !DEDICATED
++    const std::string parts[2] = {"Navigation", getModName()};
++    std::string path = macos::clientDataDirectory();
++    for (int i = 0; i < 2; ++i)
++    {
++        path += "/";
++        for (std::size_t c = 0; c < parts[i].size(); ++c)
++            path += std::isalnum(static_cast<unsigned char>(parts[i][c])) || parts[i][c] == '_' ? parts[i][c] : '-';
++        if (create)
++            ::mkdir(path.c_str(), 0700);
++    }
++    char size[16];
++    std::snprintf(size, sizeof(size), "%d", settings->intGet("GSMaxNrOfPlayers", 0));
++    std::string name = settings->stringGet("GSLoadLevel", "") + "-" + settings->stringGet("GSGameMode", "") + "-" + size + "-" + map;
++    for (std::size_t c = 0; c < name.size(); ++c)
++        if (!std::isalnum(static_cast<unsigned char>(name[c])) && name[c] != '_')
++            name[c] = '-';
++    return path + "/" + name + ".nav";
++#else
++    (void)map, (void)create;
++    return std::string();
++#endif
++}
++
++struct KeptHeader
++{
++    char magic[8];
++    unsigned long long id;
++    unsigned int size, packed;
++};
++const char kMagic[8] = {'B', 'F', '2', 'N', 'A', 'V', '0', '1'};
++
++} // namespace
++
++void BFObjectEnvironment::surveyForNavigation(NavigationSurvey& survey) const
++{
++    world::IHeightmap* const ground = static_cast<world::IHeightmapCluster*>(world::heightmapCluster)->getPrimaryHeightmap();
++    ground->getSize(survey.width, survey.depth);
++    const Vec3& scale = ground->getScale();
++    survey.originX = ground->getLowBoundaryX();
++    survey.originZ = ground->getLowBoundaryZ();
++    survey.step = scale.x;
++    survey.heights.resize(static_cast<std::size_t>(survey.width) * survey.depth);
++    for (int z = 0; z < survey.depth; ++z)
++        for (int x = 0; x < survey.width; ++x)
++            survey.heights[static_cast<std::size_t>(z) * survey.width + x] =       // the grid counts from its middle
++                scale.y * static_cast<float>(ground->getHeightFromGrid(x - survey.width / 2, z - survey.depth / 2));
++
++    // rivers have levels of their own once the ground has taken in the water objects
++    survey.water.reserve(static_cast<std::size_t>(survey.width - 1) * (survey.depth - 1));
++    bool same = true;
++    for (int z = 0; z + 1 < survey.depth; ++z)
++        for (int x = 0; x + 1 < survey.width; ++x)
++        {
++            survey.water.push_back(ground->getWaterLevelInWorldCoords(survey.originX + (x + 0.5f) * survey.step,
++                                                                      survey.originZ + (z + 0.5f) * survey.step));
++            same = same && survey.water.back() == survey.water.front();
++        }
++    if (same && !survey.water.empty())
++        survey.water.resize(1);
++
++    // everything that stands on the level; the grids take their objects from the same list
++    const std::map<unsigned int, world::IObject*> objects = world::objectManager->getAllObjectsFromGrid();
++    for (std::map<unsigned int, world::IObject*>::const_iterator it = objects.begin(); it != objects.end(); ++it)
++    {
++        world::IObject* const object = it->second;
++        if (object->getTemplate()->getClassID() == world::CID_ObjectSpawnerTemplate)
++        {
++            if (!object->getNotInAI())
++                addSpawner(object, survey);
++        }
++        else if (!object->queryInterface(world::IID_IPlayerControlObject))
++            addObject(object, survey, 0);
++    }
++
++    // the areas made for path-finding; without them everybody's
++    const std::vector<CombatArea*>& areas = CombatAreaManager::getInstance()->m_areas;
++    bool marked = false;
++    for (std::size_t i = 0; i < areas.size(); ++i)
++        marked = marked || areas[i]->m_usedByPathFinding;
++    for (std::size_t i = 0; i < areas.size(); ++i)
++    {
++        const CombatArea& area = *areas[i];
++        if (marked ? !area.m_usedByPathFinding : area.m_team != 0 || (area.m_vehicleCategory != 0 && area.m_vehicleCategory != 4))
++            continue;
++        NavigationSurvey::Area out;
++        out.excludes = area.m_isExclusion;
++        if (area.m_isPolygon)
++            out.points = area.m_points;
++        else if (area.m_maxX > area.m_minX && area.m_maxZ > area.m_minZ)
++        {
++            out.points.push_back(Vec2{area.m_minX, area.m_minZ});
++            out.points.push_back(Vec2{area.m_minX, area.m_maxZ});
++            out.points.push_back(Vec2{area.m_maxX, area.m_maxZ});
++            out.points.push_back(Vec2{area.m_maxX, area.m_minZ});
++        }
++        if (out.points.size() >= 3)
++            survey.areas.push_back(out);
++    }
++}
++
++bool BFObjectEnvironment::loadNavigation(const std::string& map, unsigned long long id, std::vector<unsigned char>& data) const
++{
++    data.clear();
++    const std::string path = keptFile(map, false);
++    std::FILE* const file = path.empty() ? 0 : std::fopen(path.c_str(), "rb");
++    if (!file)
++        return false;
++    KeptHeader header;
++    std::vector<unsigned char> packed;
++    bool good = std::fread(&header, sizeof(header), 1, file) == 1 && !std::memcmp(header.magic, kMagic, sizeof(kMagic))
++             && header.id == id && header.size < 0x20000000u && header.packed < 0x20000000u;
++    if (good)
++    {
++        packed.resize(header.packed);
++        good = !packed.empty() && std::fread(&packed[0], 1, packed.size(), file) == packed.size();
++    }
++    std::fclose(file);
++    if (!good)
++        return false;
++    data.resize(header.size);
++    uLongf size = header.size;
++    good = !data.empty() && uncompress(&data[0], &size, &packed[0], header.packed) == Z_OK && size == header.size;
++    if (!good)
++        data.clear();
++    return good;
++}
++
++void BFObjectEnvironment::saveNavigation(const std::string& map, unsigned long long id, const std::vector<unsigned char>& data) const
++{
++    const std::string path = keptFile(map, true);
++    if (path.empty() || data.empty())
++        return;
++    std::vector<unsigned char> packed(compressBound(static_cast<uLong>(data.size())));
++    uLongf size = static_cast<uLongf>(packed.size());
++    if (compress2(&packed[0], &size, &data[0], static_cast<uLong>(data.size()), Z_BEST_SPEED) != Z_OK)
++        return;
++    KeptHeader header;
++    std::memcpy(header.magic, kMagic, sizeof(kMagic));
++    header.id = id;
++    header.size = static_cast<unsigned int>(data.size());
++    header.packed = static_cast<unsigned int>(size);
++    // a game that ends while it writes leaves the old file, not half of a new one
++    const std::string unfinished = path + ".part";
++    std::FILE* const file = std::fopen(unfinished.c_str(), "wb");
++    if (!file)
++        return;
++    const bool written = std::fwrite(&header, sizeof(header), 1, file) == 1 && std::fwrite(&packed[0], 1, size, file) == size;
++    if (std::fclose(file) != 0 || !written || std::rename(unfinished.c_str(), path.c_str()) != 0)
++        std::remove(unfinished.c_str());
++}
++
++} // namespace ai
++} // namespace hfe
++} // namespace dice
 diff --git a/Code/BF2/AI/AIInterface/BFKnowledge/BFObjectEnvironment.cpp b/Code/BF2/AI/AIInterface/BFKnowledge/BFObjectEnvironment.cpp
 index 4d94a789..db2532b9 100644
 --- a/Code/BF2/AI/AIInterface/BFKnowledge/BFObjectEnvironment.cpp
@@ -2343,6 +3407,57 @@ index 4d94a789..db2532b9 100644
      bool result;
      if (useSpheres)
      {
+diff --git a/Code/BF2/AI/AIInterface/BFKnowledge/BFObjectEnvironment.h b/Code/BF2/AI/AIInterface/BFKnowledge/BFObjectEnvironment.h
+index fc6d286e..0a8a24fb 100644
+--- a/Code/BF2/AI/AIInterface/BFKnowledge/BFObjectEnvironment.h
++++ b/Code/BF2/AI/AIInterface/BFKnowledge/BFObjectEnvironment.h
+@@ -67,6 +67,25 @@ public:
+         Mesh mesh;
+     };
+ 
++    // [CHOSEN, not recovered] What the port's navigation maker (NavMeshMaker) needs to know of the level.
++    struct NavigationSurvey
++    {
++        struct Area
++        {
++            std::vector<Vec2> points;
++            bool excludes;
++        };
++        float originX, originZ, step;                   // the ground: a grid of width * depth heights
++        int width, depth;
++        std::vector<float> heights;
++        std::vector<float> water;                       // the level of each of its squares, or one for all
++        std::vector<Vec3> soldierTriangles;             // what stops soldiers, and what stops vehicles
++        std::vector<Vec3> vehicleTriangles;
++        std::vector<Vec3> waterTriangles;               // rivers and pools that are objects
++        std::vector<DestroyableObject> parts;           // bridges and the like
++        std::vector<Area> areas;                        // where the match takes place
++    };
++
+     IAIObjectEnvironment();
+     virtual ~IAIObjectEnvironment();
+ 
+@@ -105,6 +124,10 @@ public:
+     virtual void getAICombatArea(std::list<Vec2>& out) const = 0;
+     virtual void damageSeverelyDamagedVehicles() = 0;
+     virtual int collideLineWithObjects(const Vec3& from, const Vec3& to, const std::vector<IAIObject*>& ignore, bool a, float b, bool c, bool& hit) = 0;
++    // [CHOSEN, not recovered] BFNavigationSurvey.cpp. A kept file belongs to a level's layout; `id` says what it was made of.
++    virtual void surveyForNavigation(NavigationSurvey& survey) const = 0;
++    virtual bool loadNavigation(const std::string& map, unsigned long long id, std::vector<unsigned char>& data) const = 0;
++    virtual void saveNavigation(const std::string& map, unsigned long long id, const std::vector<unsigned char>& data) const = 0;
+ };
+ 
+ class BFObjectEnvironment : public IAIObjectEnvironment
+@@ -148,6 +171,9 @@ public:
+     virtual void getAICombatArea(std::list<Vec2>& out) const;
+     virtual void damageSeverelyDamagedVehicles();
+     virtual int collideLineWithObjects(const Vec3& from, const Vec3& to, const std::vector<IAIObject*>& ignore, bool a, float b, bool c, bool& hit);
++    virtual void surveyForNavigation(NavigationSurvey& survey) const;
++    virtual bool loadNavigation(const std::string& map, unsigned long long id, std::vector<unsigned char>& data) const;
++    virtual void saveNavigation(const std::string& map, unsigned long long id, const std::vector<unsigned char>& data) const;
+ 
+ private:
+     void createMeshFromObject(world::ICollisionMesh* collision, int lod, const Mat4& transform, Mesh& mesh) const;
 diff --git a/Code/BF2/AI/AIInterface/BFKnowledge/BFSquad.cpp b/Code/BF2/AI/AIInterface/BFKnowledge/BFSquad.cpp
 index b62650c2..b7017a3f 100644
 --- a/Code/BF2/AI/AIInterface/BFKnowledge/BFSquad.cpp
@@ -4112,7 +5227,7 @@ index 88923cef..1a2c427c 100644
      {
          PyErr_SetString(PyExc_RuntimeError, "only one event ID byte allowed");
 diff --git a/Code/BF2/Game/GameServer/GameServer.cpp b/Code/BF2/Game/GameServer/GameServer.cpp
-index 1c703d3a..1ff8f3f9 100644
+index 1c703d3a..18713ae6 100644
 --- a/Code/BF2/Game/GameServer/GameServer.cpp
 +++ b/Code/BF2/Game/GameServer/GameServer.cpp
 @@ -200,6 +200,19 @@ bool GameServer::init()
@@ -4177,7 +5292,25 @@ index 1c703d3a..1ff8f3f9 100644
      loadMiscFingerprints();
      serverInfo->m_block.useContentChecking = m_useContentChecking;
      m_initComplete = true;
-@@ -681,6 +722,12 @@ bool GameServer::loadPath(const std::string& levelName)
+@@ -546,9 +587,16 @@ bool GameServer::startServer(const std::string& a1, int port, int /* dead - neve
+             // structurally cannot seed an empty deque - its validateIndex refuses); NON-empty ->
+             // insert AT front. both arms then select entry 0 (the shared tail).
+             std::string mode = settings->stringGet("GSGameMode", "gpm_cq");
++            bool listed = false;
++#ifdef BF2_PROJECT_REALITY
++            // [CHOSEN, not recovered] The launcher's list starts with this map and knows its size. A copy in front of it, for
++            // which the size of the whole server counts, would play first and in another layer (found by Russianranger).
++            if (const MapList::Entry* const first = std::getenv("BF2_PR_MAPS") ? mapList->getEntry(0) : 0)
++                listed = compareIgnoreCase(first->name, level) == 0;
++#endif
+             if (mapList->getMapCount() <= 0)
+                 mapList->appendEntry(level, mode, 0, false);
+-            else
++            else if (!listed)
+                 mapList->insertEntry(0, level, mode, 0, false);
+             mapList->setCurrentMap(0, false);               // respects isModifiable - no override
+         }
+@@ -681,6 +729,12 @@ bool GameServer::loadPath(const std::string& levelName)
  
      // THE coop/useai resolution: coop - by the setting or by the entry's mode - force-writes
      // UseAI=true; then UseAI alone decides loadAI.
@@ -4190,7 +5323,7 @@ index 1c703d3a..1ff8f3f9 100644
      std::string modeSetting = settings->stringGet("GSGameMode", "gpm_cq");
      std::string entryMode   = entry->gameMode;
      if (compareIgnoreCase(modeSetting, "gpm_coop") == 0)
-@@ -1771,6 +1818,44 @@ void GameServer::onContentCheckEvent(int connectionId, const unsigned char* misc
+@@ -1771,6 +1825,44 @@ void GameServer::onContentCheckEvent(int connectionId, const unsigned char* misc
          }
      }
  
@@ -4235,7 +5368,7 @@ index 1c703d3a..1ff8f3f9 100644
      // This virtual lookup is retained even on success, when its result is discarded.
      world::IPlayer* const player = world::playerManager->getPlayerFromId(connectionId);
      if (valid)
-@@ -3736,7 +3821,14 @@ bool GameServer::enterVehicle(world::IPlayer* player, world::IObject* object, bo
+@@ -3736,7 +3828,14 @@ bool GameServer::enterVehicle(world::IPlayer* player, world::IObject* object, bo
      if (oldPco)
          oldPco->onEnter(object);                                           // ipco +0x28
  
@@ -5176,7 +6309,7 @@ index 35859179..c46a6011 100644
  }
  
 diff --git a/Code/BF2/Game/Python/PythonHost.cpp b/Code/BF2/Game/Python/PythonHost.cpp
-index 8facdead..26043646 100644
+index 8facdead..8a5a755a 100644
 --- a/Code/BF2/Game/Python/PythonHost.cpp
 +++ b/Code/BF2/Game/Python/PythonHost.cpp
 @@ -24,6 +24,9 @@
@@ -5528,7 +6661,7 @@ index 8facdead..26043646 100644
  
      Py_INCREF(Py_None);
      return Py_None;
-@@ -2158,12 +2292,26 @@ bool PythonHost::initialize(bool minimal)
+@@ -2158,12 +2292,29 @@ bool PythonHost::initialize(bool minimal)
      if (!modDir.empty() && modDir.compare("mods/bf2") != 0)
          extra = "'" + modDir + "/python' , ";            // omitted for a stock bf2 server
  
@@ -5544,7 +6677,11 @@ index 8facdead..26043646 100644
 +#else
      const std::string script =
          std::string("import sys\nsys.path = [ 'pylib-2.3.4.zip', '") + "python" + "' , "
-         + extra + "'mods/bf2/python' , 'admin' ]";
+-        + extra + "'mods/bf2/python' , 'admin' ]";
++        + extra + "'mods/bf2/python' , 'admin' ]\n"
++        // [CHOSEN, not recovered] Off Windows, Python looks for its text encodings while it starts, before it knows these
++        // folders, and never again: a mod's files with a line such as "coding: iso-8859-15" then fail to load.
++        "import encodings\n";
 +#endif
      PyRun_SimpleString(const_cast<char*>(script.c_str()));
  
@@ -5555,7 +6692,7 @@ index 8facdead..26043646 100644
  
      // everything below IS skipped when `minimal` IS SET - see the block above.
      if (!minimal)
-@@ -2181,6 +2329,10 @@ bool PythonHost::initialize(bool minimal)
+@@ -2181,6 +2332,10 @@ bool PythonHost::initialize(bool minimal)
  
          // import bf2
          d->m_bf2Module = PyImport_ImportModule(const_cast<char*>("bf2"));  // +0x04
@@ -5566,7 +6703,7 @@ index 8facdead..26043646 100644
          if (!d->m_bf2Module)
          {
              Debug(DEBUGTYPE_6, "Game/Python/PythonHost.cpp", 257)
-@@ -2333,6 +2485,10 @@ void PythonHost::update()
+@@ -2333,6 +2488,10 @@ void PythonHost::update()
      if (!m_data->m_initialized)
          return;
  
@@ -5577,7 +6714,7 @@ index 8facdead..26043646 100644
      if (m_data->m_adminScriptUpdate)
      {
          // Format string NULL - no arguments. `PyObject_CallFunction(fn, 0)` at 0x815FDBB.
-@@ -2352,6 +2508,7 @@ void PythonHost::update()
+@@ -2352,6 +2511,7 @@ void PythonHost::update()
          }
  
          Py_XDECREF(result);
@@ -5585,7 +6722,7 @@ index 8facdead..26043646 100644
      }
  
      if (!m_data->m_byte4C)
-@@ -2451,6 +2608,7 @@ void PythonHost::updateTimers()
+@@ -2451,6 +2611,7 @@ void PythonHost::updateTimers()
              drop = true;
          if (!extractField<int>(timer, "alwaysTrigger", alwaysTrigger))
              alwaysTrigger = 0;                               // the only forgiving one
@@ -5593,7 +6730,7 @@ index 8facdead..26043646 100644
  
          if (!drop && now >= triggerTime)
          {
-@@ -2463,9 +2621,13 @@ void PythonHost::updateTimers()
+@@ -2463,9 +2624,13 @@ void PythonHost::updateTimers()
                  if (result)
                  {
                      Py_DECREF(result);
@@ -5607,7 +6744,7 @@ index 8facdead..26043646 100644
                      PyErr_Clear();                           // swallowed, not printed
                      drop = true;
                  }
-@@ -2564,8 +2726,7 @@ void PythonHost::fireTriggerEvent(RadiusTrigger& trigger, TriggerMode mode, worl
+@@ -2564,8 +2729,7 @@ void PythonHost::fireTriggerEvent(RadiusTrigger& trigger, TriggerMode mode, worl
      }
  
      PyObject* const result = PyObject_CallObject(trigger.m_callback.get(), args);
@@ -5617,7 +6754,7 @@ index 8facdead..26043646 100644
      Py_XDECREF(result);
      Py_DECREF(args);
  }
-@@ -2611,6 +2772,7 @@ void PythonHost::updateTriggers()
+@@ -2611,6 +2775,7 @@ void PythonHost::updateTriggers()
      TemplatePredicator templatePredicator;
      PCOPredicator      pcoPredicator;
  
@@ -5625,7 +6762,7 @@ index 8facdead..26043646 100644
      int  remaining = 5;                                      // the per-frame budget
      bool wrapped   = false;                                  // and the once-only wrap
  
-@@ -2632,6 +2794,11 @@ void PythonHost::updateTriggers()
+@@ -2632,6 +2797,11 @@ void PythonHost::updateTriggers()
              continue;
  
          RadiusTrigger& trigger = *m_data->m_triggerCursor;
@@ -5637,7 +6774,7 @@ index 8facdead..26043646 100644
          templatePredicator.m_objectTemplate = trigger.m_objectTemplate;
  
          world::IObject* source = trigger.m_source.get();
-@@ -2639,9 +2806,8 @@ void PythonHost::updateTriggers()
+@@ -2639,9 +2809,8 @@ void PythonHost::updateTriggers()
          {
              // The source object is gone. Advance first, then erase - the cursor must not be left
              // pointing at a freed node.
@@ -5648,7 +6785,7 @@ index 8facdead..26043646 100644
              continue;
          }
  
-@@ -2727,9 +2893,9 @@ void PythonHost::updateTriggers()
+@@ -2727,9 +2896,9 @@ void PythonHost::updateTriggers()
  
          // enter first, exit second. Both before the cursor advances, so a callback that destroys the
          // trigger it was fired from is destroying the node this loop is still holding a reference
@@ -5660,7 +6797,7 @@ index 8facdead..26043646 100644
          {
              world::IObject* object = it->get();
              if (object)
-@@ -2746,7 +2912,7 @@ void PythonHost::updateTriggers()
+@@ -2746,7 +2915,7 @@ void PythonHost::updateTriggers()
          }
  
          for (std::list<WeakPtr<world::IObject> >::iterator it = exited.begin();
@@ -5669,7 +6806,7 @@ index 8facdead..26043646 100644
          {
              // NO NULL check, AND NO soldier filter. Both deliberate - see the header block.
              fireTriggerEvent(trigger, (TriggerMode)1, it->get());
-@@ -2766,12 +2932,17 @@ void PythonHost::updateTriggers()
+@@ -2766,12 +2935,17 @@ void PythonHost::updateTriggers()
  // Dead trigger sources are skipped. Callbacks may mutate the trigger list during iteration.
  void PythonHost::updateTriggersFromObject(world::IObject* object)
  {
@@ -5689,7 +6826,7 @@ index 8facdead..26043646 100644
          world::IObject* const source = trigger.m_source.get();
          if (!source)
              continue;
-@@ -2828,7 +2999,12 @@ bool PythonHost::initializeGameMode(const std::string& gameMode)
+@@ -2828,7 +3002,12 @@ bool PythonHost::initializeGameMode(const std::string& gameMode)
      std::ostringstream pathStream;
      pathStream << "python/game/gamemodes/" << mode << ".py";
      std::string modeName;
@@ -5702,7 +6839,7 @@ index 8facdead..26043646 100644
          modeName = "gpm_cq";
      else
          modeName = mode;
-@@ -2841,6 +3017,10 @@ bool PythonHost::initializeGameMode(const std::string& gameMode)
+@@ -2841,6 +3020,10 @@ bool PythonHost::initializeGameMode(const std::string& gameMode)
  
      std::string moduleName = std::string("game.gamemodes.") + modeName;
      PyObject* module = PyImport_ImportModule(const_cast<char*>(moduleName.c_str()));
@@ -5713,7 +6850,7 @@ index 8facdead..26043646 100644
      if (!module)
      {
          Debug(DEBUGTYPE_8, "Game/Python/PythonHost.cpp", 369)
-@@ -2860,6 +3040,10 @@ bool PythonHost::initializeGameMode(const std::string& gameMode)
+@@ -2860,6 +3043,10 @@ bool PythonHost::initializeGameMode(const std::string& gameMode)
      }
  
      PyObject* result = PyObject_CallFunction(init, 0);
@@ -9740,6 +10877,65 @@ index 0792bd68..e6155fc1 100644
  #if defined(__APPLE__)
      std::uint32_t size = 0;
      _NSGetExecutablePath(0, &size);
+diff --git a/Code/BF2/RendDX9/Effect.cpp b/Code/BF2/RendDX9/Effect.cpp
+index ba69f5ec..d5bc8261 100644
+--- a/Code/BF2/RendDX9/Effect.cpp
++++ b/Code/BF2/RendDX9/Effect.cpp
+@@ -1090,11 +1090,12 @@ bool Effect::reload(const std::string& path)
+         if (!fx || (maxValidation && errors))
+         {
+             const std::string caption = std::string("Errors in effect: ") + m_string0C;
+-            // shipped defect: compilation failure dereferences even a null error buffer.
+-            const char* text = static_cast<const char*>(errors->GetBufferPointer());
++            // Retail dereferences even a null error buffer. [CHOSEN, not recovered] Not here.
++            const char* text = errors ? static_cast<const char*>(errors->GetBufferPointer()) : "no message";
+             const bool retry = effectRetryDialog("dice::hfe::dx9rend::Effect::reload (1001EF8D compiler retry dialog)",
+                                                  this, text, caption.c_str()) == 4;
+-            errors->Release();
++            if (errors) errors->Release();
++            errors = 0;
+             if (retry)
+             {
+                 if (fx) fx->Release();
+@@ -1296,6 +1297,9 @@ static ID3DXEffect* compileEffectFile(const char* rawPath, ID3DXBuffer** errors)
+     const char* const path = sourcePath.c_str();
+ 
+     ::renddx9abi::EngineFileData file = ::renddx9abi::readEngineFile(path);
++    // [CHOSEN, not recovered] Android port: a mod without this shader gets the original's
++    if (!file.ok())
++        file = ::renddx9abi::readOriginalShader(path);
+     while (!file.ok())
+     {
+         const std::string text = sourcePath
+@@ -1372,6 +1376,28 @@ static ID3DXEffect* compileEffectFile(const char* rawPath, ID3DXBuffer** errors)
+                            "(%u bytes, %u defines = %u macro pairs, include=0x%08X flags=0x%X)",
+                            path, static_cast<unsigned>(hr), sourceBytes, macroCount, macroCount / 2,
+                            ::renddx9abi::addr(include), flags);
++        // [CHOSEN, not recovered] Android port: a mod's shader that does not compile here (the nametag.fx of some) would
++        // leave an effect without techniques, and the first use ends the game. The original's of the same name does.
++        ::renddx9abi::EngineFileData original = effect ? ::renddx9abi::EngineFileData() : ::renddx9abi::readOriginalShader(path);
++        if (original.ok())
++        {
++            prepareShaderSource(path, original.data, original.size, s_loadObfuscated != 0);
++            ID3DXBuffer* messages = 0;
++            const long second = D3DXCreateEffect(static_cast<IDirect3DDevice9*>(device), original.data, original.size,
++                                                 reinterpret_cast<const D3DXMACRO*>(macros.data()),
++                                                 static_cast<ID3DXInclude*>(include), flags, 0, &effect, &messages);
++            ::renddx9abi::freeEngineFile(original);
++            if (second >= 0 && effect)
++            {
++                std::fprintf(stderr, "[Shaders] %s of this mod does not compile, Battlefield 2's own is used: %s\n", path,
++                             *errors ? static_cast<const char*>((*errors)->GetBufferPointer()) : "no message");
++                if (*errors) (*errors)->Release();
++                *errors = messages;
++                return effect;
++            }
++            if (messages) messages->Release();
++            effect = 0;
++        }
+         return effect; // PE ignores D3DXCreateEffect's HRESULT and returns its output pointer.
+     }
+ 
 diff --git a/Code/BF2/RendDX9/Ra/EffectManager.cpp b/Code/BF2/RendDX9/Ra/EffectManager.cpp
 index c0345c27..ed70bc67 100644
 --- a/Code/BF2/RendDX9/Ra/EffectManager.cpp
@@ -10157,6 +11353,133 @@ index e544dca9..29c2a316 100644
  #elif defined(__linux__) && defined(BF2_LINUX_CLIENT)
      // [CHOSEN, not recovered] Native Linux OpenAL Soft, issue #36.
      if (fileName && (::strcasecmp(fileName, "OpenAL32.dll") == 0 || ::strcasecmp(fileName, "BF2OpenAL.dll") == 0))
+diff --git a/Code/RendDX9Abi/EngineFile.cpp b/Code/RendDX9Abi/EngineFile.cpp
+index bf9dbd2b..36dbf78e 100644
+--- a/Code/RendDX9Abi/EngineFile.cpp
++++ b/Code/RendDX9Abi/EngineFile.cpp
+@@ -7,6 +7,10 @@
+ #include "BfMemory.h"
+ #include "Frontier.h"
+ 
++#include <cctype>
++#include <string>
++#include <vector>
++
+ namespace renddx9abi {
+ 
+ namespace {
+@@ -20,25 +24,10 @@ namespace {
+ const int kFileModeShipped   = 2;
+ const int kFileAccessShipped = 0;
+ 
+-} // anonymous namespace
+-
+-EngineFileData readEngineFile(const char* path)
++// Reads a stream to its end and releases it.
++EngineFileData readAndRelease(HostStream* stream)
+ {
+     EngineFileData out;
+-
+-    if (!::dice::hfe::fileManager || !path)
+-        return out;
+-
+-    HostString name(path);
+-
+-    // FileManager +0x18 - IStream* open(const std::string&, FileMode, FileAccess, unsigned int)
+-    HostStream* stream = ::dice::hfe::fileManager->open(
+-        name, static_cast<HostFileMode>(kFileModeShipped),
+-        static_cast<HostFileAccess>(kFileAccessShipped), 0);
+-
+-    if (!stream)
+-        return out;
+-
+     const int size = static_cast<HostNonlinearStream*>(stream)->getSize();   // +0x38 getSize
+     if (size <= 0)
+     {
+@@ -64,6 +53,68 @@ EngineFileData readEngineFile(const char* path)
+     return out;
+ }
+ 
++std::string lowerSlashes(std::string text)
++{
++    for (std::string::size_type i = 0; i < text.size(); ++i)
++        text[i] = text[i] == '\\' ? '/' : static_cast<char>(::tolower(static_cast<unsigned char>(text[i])));
++    return text;
++}
++
++} // anonymous namespace
++
++EngineFileData readOriginalShader(const char* path)
++{
++    EngineFileData out;
++    if (!::dice::hfe::fileManager || !path)
++        return out;
++    const std::string wanted = lowerSlashes(path);
++    const std::string::size_type folder = wanted.rfind("shaders/");
++    if (folder == std::string::npos)
++        return out;
++
++    // mounted by the mod, behind its own
++    std::vector< ::dice::hfe::io::IArchive*> archives;
++    ::dice::hfe::fileManager->getAllArchives(archives);
++    for (std::size_t i = 0; i < archives.size(); ++i)
++    {
++        const std::string name = lowerSlashes(archives[i]->getFilename());
++        if (name.find("mods/bf2/shaders_client.zip") == std::string::npos)
++            continue;
++        HostStream* const stream = archives[i]->open(wanted.substr(folder), static_cast<HostFileMode>(kFileModeShipped),
++                                                     static_cast<HostFileAccess>(kFileAccessShipped), 0);
++        return stream ? readAndRelease(stream) : out;
++    }
++
++    // not mounted: opened for this file. Its names have no "shaders/" in front then.
++    const std::string file = ::dice::hfe::fileManager->fileExistsEx("mods/bf2/Shaders_client.zip", true);
++    ::dice::hfe::io::IArchive* const archive = file.empty() ? 0 : ::dice::hfe::fileManager->openArchive(file, 0, true);
++    if (!archive)
++        return out;
++    HostStream* const stream = archive->open(wanted.substr(folder + 8), static_cast<HostFileMode>(kFileModeShipped),
++                                             static_cast<HostFileAccess>(kFileAccessShipped), 0);
++    if (stream)
++        out = readAndRelease(stream);
++    archive->release();
++    return out;
++}
++
++EngineFileData readEngineFile(const char* path)
++{
++    EngineFileData out;
++
++    if (!::dice::hfe::fileManager || !path)
++        return out;
++
++    HostString name(path);
++
++    // FileManager +0x18 - IStream* open(const std::string&, FileMode, FileAccess, unsigned int)
++    HostStream* stream = ::dice::hfe::fileManager->open(
++        name, static_cast<HostFileMode>(kFileModeShipped),
++        static_cast<HostFileAccess>(kFileAccessShipped), 0);
++
++    return stream ? readAndRelease(stream) : out;
++}
++
+ void freeEngineFile(EngineFileData& file)
+ {
+     if (file.data)
+diff --git a/Code/RendDX9Abi/EngineFile.h b/Code/RendDX9Abi/EngineFile.h
+index 382f214a..41b3e713 100644
+--- a/Code/RendDX9Abi/EngineFile.h
++++ b/Code/RendDX9Abi/EngineFile.h
+@@ -32,6 +32,10 @@ struct EngineFileData
+ // a logged failure - and the divergence is recorded here rather than hidden.
+ EngineFileData readEngineFile(const char* path);
+ 
++// [CHOSEN, not recovered] Android port: the shader of that name from Battlefield 2's own Shaders_client.zip, whatever
++// the running mod has under the same path. Empty when there is none.
++EngineFileData readOriginalShader(const char* path);
++
+ // Releases what readEngineFile returned.
+ void freeEngineFile(EngineFileData& file);
+ 
 diff --git a/Code/Tests/linux_audio/CMakeLists.txt b/Code/Tests/linux_audio/CMakeLists.txt
 index 318e49c4..5aaa4b2e 100644
 --- a/Code/Tests/linux_audio/CMakeLists.txt
