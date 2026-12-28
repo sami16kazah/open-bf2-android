@@ -31,8 +31,8 @@ without crashing, including the whole-map 64-player layers of community packs. T
   original map files are added (see [Online play](#online-play-openspy-bf2hub)).
 - Other mods added with the launcher's Add mods (Desert Conflict Xtended, Alpha Project).
 
-New in [v2026.12.28.6](https://github.com/sami16kazah/open-bf2-android/releases/tag/v2026.12.28.6), a test version: checked on a
-PC, not in a match on a phone yet:
+New in [v2026.12.28.6](https://github.com/sami16kazah/open-bf2-android/releases/tag/v2026.12.28.6), checked on a PC. Reports
+from phones are welcome:
 
 - **THERMAL button** beside CAM for mods with thermal vision (Project Reality, the ThermalVision add-on), in the seats where the
   mod offers it: one tap on, one tap off. Thermal vision now ends by itself when you leave the seat. The wish of
