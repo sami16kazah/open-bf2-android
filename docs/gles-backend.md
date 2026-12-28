@@ -86,7 +86,15 @@ activity through its plain `main`. Android-only shims live in `android/compat` (
   turn every frame and split a tiled GPU's render passes.
 - Occlusion: the renderer stamps a result with the frame it reads it in and culls terrain patches that
   report nothing. Results that arrive more than a frame late count as visible, so terrain coming into
-  view is never culled from an old answer.
+  view is never culled from an old answer. The sun's glare is the exception (`SkyDome.cpp` calls
+  `bf2GlesLateOcclusionCounts` around its read): a late "nothing seen" is its true answer, and counting it
+  as visible made the glare shine through walls on phones, whose answers are always late.
+  `BF2_GLES_LATE_QUERIES=<frames>` makes a PC answer as late as a phone.
+- Alpha test: a pixel shader that holds a `discard` at all keeps a tiled GPU from hidden surface removal and
+  early depth writes, taken or not. The alpha test sits between `#ifndef BF2_OPAQUE` and `#endif`
+  (`GlslPatch.inc`); `createProgram` builds a second shader without it, and draws with the test off or always
+  passing take that one (`[GLES] [perf]` counts them as opaque).
+- The depth buffer is invalidated before the back buffer is shown: a tiled GPU need not store it.
 - Dithering is off (D3D9's default).
 - The log names what the driver refused or ran out of: GL errors (at most 64), texture storage
   failures, the GPU limits and the fragment shader's float precision at start.
@@ -522,3 +530,16 @@ Measured with a sampling profiler on the PC build (Project Reality, Gaza, 48 bot
       up). The first try was turned away with "level differs": the PC copy's server.zip carried an older
       tool's bot layers (map_sizes.py v8), the phone's was the pack's untouched file (MapSizes keeps a pack's
       own layers). Phone-to-phone worked too (tested on two phones, 2026-12-04).
+- [x] Requests from the issues and fixes from forks (2026-12-28, PC checks; not tried on a phone yet).
+      Effect templates: ids are 16-bit, but the particle renderers' batch tables held 0x800 of them, so mods
+      with more effects (AIX and others, issue 10) read and wrote behind the tables. They hold every id now and
+      clear only the part in use (`kPsmTemplateIds`, `ParticleSystemManager.cpp`); checked with ids from 2500 up.
+      Controls (`FpsPad.java`): a turret takes at most 33.3 mouse counts a tick, so a drag's counts now wait for
+      it (`turn`, 0.4 s at most, dropped when the finger rests 100 ms) instead of being cut off: a swipe over a
+      fifth of the screen in 0.1 s gave 200 counts at any speed setting before, 257 at 100 % now. Gyroscope: 382
+      counts a radian (0.15 degrees a count), so 100 % turns the view as far as the phone.
+      Bots, scripts and network: about 40 fixes from Ryan1490's fork of OpenBF2 (with AndreasLauvhjell's and
+      cassius23's) and from OpenBF2 itself: events of a bad client, route search bounds, squads whose members
+      have no vehicle record, bots changing sides at the end of a round, kits with a missing item, scripts that
+      fail inside a callback, sounds that outlive their object. Not taken: that fork's navigation meshes for
+      whole maps with its new bot logic (about 27,000 lines), which issue 5 would need.

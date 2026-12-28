@@ -56,7 +56,8 @@ public class FpsPad extends View {
     private static final int A_NONE = 0, A_TAP = 1, A_KEYS = 2, A_FIRE = 3, A_LFIRE = 4, A_CHUTE = 5, A_AIM = 6,
             A_RMB = 7, A_LALT = 8, A_JUMP = 9, A_LETGO = 10, A_RELOAD = 11, A_CROUCH = 12, A_DUCK = 13,
             A_LOOK = 14, A_EXIT = 15, A_SEAT = 16, A_ENTER = 17, A_ON_LIFT = 18, A_ROSE = 19, A_WPN = 20,
-            A_TAG = 21, A_MORE = 22, A_RCLICK = 23, A_WHEEL = 24, A_HOLD = 25, A_PEDAL = 26, A_CELL = 27;
+            A_TAG = 21, A_MORE = 22, A_RCLICK = 23, A_WHEEL = 24, A_HOLD = 25, A_PEDAL = 26, A_CELL = 27,
+            A_HOVER = 28;
     /** The mode a control belongs to. */
     private static final int G_MENU = 0, G_HUD = 1, G_PLAY = 2;
     /** What a finger is: nothing, a control, the left stick, a zone touch, the HUD pointer, a MORE cell. */
@@ -89,13 +90,17 @@ public class FpsPad extends View {
      *  finger, so a pedal pressed again during its key's minimum hold goes on with the same press. */
     private static final long OWN_STICK = 1L << 32, OWN_LOCK = 1L << 33, OWN_CROUCH = 1L << 34,
             OWN_SCORE = 1L << 35, OWN_ROSE = 1L << 36, OWN_HUD = 1L << 37, OWN_ALT = 1L << 38, OWN_PAD = 1L << 39,
-            OWN_PEDAL = 1L << 40;
+            OWN_PEDAL = 1L << 40, OWN_LOOK = 1L << 41;
 
     // Geometry: x is a fraction of the width, y and radii fractions of the height.
     private static final float ZONE_X = 0.45f, BAR_Y = 0.20f, TAP_MOVE = 0.025f;
     private static final float STICK_R = 0.15f, AIM_R = 0.14f, AIM_DEAD = 0.025f, AIM_SPAN = 0.115f, FLIGHT_R = 0.16f;
     /** Mouse counts per drag pixel at 100 % look speed on a 420 dpi (density 2.625) screen. */
     private static final float LOOK_SPEED = 0.55f;
+    /** How long, in seconds of turning, a swipe's movement may wait for a slow turret (turn()). */
+    private static final float TURN_WAIT = 0.4f;
+    /** MotionEvent.FLAG_CANCELED (Android 13): the lifted finger was no real touch. */
+    private static final int FLAG_CANCELED = 0x20;
     /** Mouse counts per engine tick that BF2 reads as input 1.0: the map's axis scale 0.03 x its mouse
      *  sensitivity (ControlMap.cpp, NativeMouseDevice.cpp): land and sea 1.0, jet 1.7, helicopter 3. */
     private static final float TICK_LAND = 33.3f, TICK_JET = 19.6f, TICK_HELI = 11.1f;
@@ -217,6 +222,10 @@ public class FpsPad extends View {
 
     // controls state
     private long skydiveSince;
+    private boolean lookLatch;                     // LOOK stays on (settings.lookToggle)
+    private boolean heliAssist;                    // tilt mode now: the launcher's choice until HOVER switches it
+    private float turnX, turnY;                    // a drag's mouse counts the turret has not taken yet
+    private long turnAt;                           // when the last of them came
     private boolean drawerOpen, scoreLatched, crouchLatch, rclickArmed, sprintBlocked;
     private int lock = LOCK_NONE;
     private Track stick, fanTrack, chipsTrack;
@@ -307,22 +316,25 @@ public class FpsPad extends View {
             bThrUp = new Btn("thrup", G_PLAY, 0.715f, 0.80f, false),
             bThrDown = new Btn("thrdown", G_PLAY, 0.62f, 0.88f, false),
             bBoost = new Btn("boost", G_PLAY, 0.62f, 0.70f, false);
+    private final Btn bFootFire = new Btn("ffire", G_PLAY, 0.18f, 0.315f, false),   // the left index finger's FIRE
+            bHover = new Btn("hover", G_PLAY, 0.69f, 0.47f, false);                 // where ENTER is on foot
     // new controls are appended, so the draw order and hit ties of the others never change; all is base, then the
     // copies and the added buttons (buildCustom); a copy is in no group array: its control forwards every call
     private final Btn[] base = {mEsc, mKeys, hEsc, hYes, hNo, hKeys, hEnter, hRclick, hZoomIn, hZoomOut, hCmdr, hTalk,
             hUp, hLeftArrow, hRightArrow, hDown,
             bMore, bOrders, bCmdr, bTalk, bLeaders, bFire, bRmb, bJump, bReload, bLow, bCorner, bSeat, bCam, bSpot, bEnter,
-            bUpper, bLeft, bTag, bYes, bNo, bGas, bBrake, bThrUp, bThrDown, bBoost};
+            bUpper, bLeft, bTag, bYes, bNo, bGas, bBrake, bThrUp, bThrDown, bBoost, bFootFire, bHover};
     private Btn[] all = base;
     private final Btn[] menuButtons = {mEsc, mKeys};
     private final Btn[] hudButtons = {hEsc, hYes, hNo, hKeys, hEnter, hRclick, hZoomIn, hZoomOut, hCmdr, hTalk,
             hUp, hLeftArrow, hRightArrow, hDown};
     private final Btn[] playBase = {bMore, bOrders, bCmdr, bTalk, bLeaders, bFire, bRmb, bJump, bReload, bLow, bCorner,
-            bSeat, bCam, bSpot, bEnter, bUpper, bLeft, bTag, bYes, bNo, bGas, bBrake, bThrUp, bThrDown, bBoost};
+            bSeat, bCam, bSpot, bEnter, bUpper, bLeft, bTag, bYes, bNo, bGas, bBrake, bThrUp, bThrDown, bBoost,
+            bFootFire, bHover};
     private Btn[] playButtons = playBase;          // playBase, then the added buttons
     private Btn[] extras = NO_BTNS;                // the added buttons
     private final Btn[] cluster = {bFire, bRmb, bJump, bReload, bLow, bCorner, bSeat, bCam, bSpot, bEnter,
-            bUpper, bLeft, bTag, bGas, bBrake, bThrUp, bThrDown, bBoost};
+            bUpper, bLeft, bTag, bGas, bBrake, bThrUp, bThrDown, bBoost, bFootFire, bHover};
 
     // the levels the player set with EDIT HUD (files/touch-layout.txt; TouchLayout)
     private final File layoutFile;
@@ -341,6 +353,7 @@ public class FpsPad extends View {
     public FpsPad(Context c) {
         super(c);
         settings = TouchSettings.load(c);
+        heliAssist = settings.heliTilt;
         density = c.getResources().getDisplayMetrics().density;
         scale = settings.size / 100f;
         // read fresh: each game is a new process, and only the game's EDIT HUD writes the file
@@ -613,6 +626,8 @@ public class FpsPad extends View {
         pendingSit = 0;
         unlock();
         setCrouchLatch(false);
+        setLook(false);
+        turnX = turnY = 0;
         scoreUp();
         for (Key k : keyList) k.queued = false;
         cancelSmart();
@@ -788,7 +803,7 @@ public class FpsPad extends View {
             case DEAD:
                 return kind() == 1 ? D_LOOK : D_NONE;   // the spectator camera looks; man down does nothing
             case JET: case HELI:
-                return D_FLIGHT;
+                return lookLatch ? D_CAM : D_FLIGHT;
             case TANK: case CAR: case GUNNER: case BOAT:
                 return settings.vehicleDrag ? D_LOOK : D_AIM;
             default:
@@ -970,6 +985,8 @@ public class FpsPad extends View {
         drawerOpen = false;
         scoreLatched = false;
         crouchLatch = false;
+        lookLatch = false;
+        turnX = turnY = 0;
         lock = LOCK_NONE;
         roseWaitKey = 0;
         roseStep = ROSE_IDLE;
@@ -1494,6 +1511,7 @@ public class FpsPad extends View {
                 if (alive) show(bSpot, A_ROSE, KQ, "SPOT", 0.06f);
                 if (bit(pw, 13)) show(bEnter, A_ENTER, KE, "ENTER", 0.07f);
                 if (itemsCarried() >= 2) show(bUpper, A_WPN, 0, "WPN", 0.065f);
+                if (settings.footFire) show(bFootFire, A_FIRE, LMB, "FIRE", 0.09f);
                 break;
             case SKYDIVE:
                 // the engine stows the weapon and ignores everything but key 9 and the view
@@ -1564,6 +1582,7 @@ public class FpsPad extends View {
                 if (bit(pw, 12)) show(bJump, A_TAP, KF, "WPN", 0.068f);
                 show(bLow, A_LOOK, CTRL, "LOOK", 0.062f);
                 if (bit(pw, 11)) show(bUpper, A_TAP, KX, "FLARES", 0.065f);
+                if (sit == HELI && bit(pw, 7)) show(bHover, A_HOVER, 0, "HOVER", 0.06f);
                 seatControls(true);
                 break;
             case BOAT:
@@ -1670,12 +1689,23 @@ public class FpsPad extends View {
                 break;
             }
             case MotionEvent.ACTION_MOVE:
+                // a move lists every finger: one that is missing was lifted without a word to us, and must not
+                // keep its button down
+                for (int i = tracks.size() - 1; i >= 0; i--) {
+                    Track t = i < tracks.size() ? tracks.valueAt(i) : null;
+                    if (t != null && e.findPointerIndex(t.id) < 0) forget(t);
+                }
                 for (int i = 0; i < e.getPointerCount(); i++) move(e.getPointerId(i), e.getX(i), e.getY(i));
                 break;
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_POINTER_UP: {
                 int i = e.getActionIndex();
                 int id = e.getPointerId(i);
+                if ((e.getFlags() & FLAG_CANCELED) != 0) {      // the palm check took this finger back: nothing acts
+                    Track lost = tracks.get(id);
+                    if (lost != null) forget(lost);
+                    break;
+                }
                 move(id, e.getX(i), e.getY(i));
                 Track t = tracks.get(id);
                 if (t != null) up(t);
@@ -1957,9 +1987,15 @@ public class FpsPad extends View {
                 break;
             case A_LOOK:
                 // free look: LeftCtrl while held; the finger turns the camera like the aim stick
+                if (settings.lookToggle) {
+                    setLook(!lookLatch);
+                    t.drag = lookLatch ? D_CAM : D_NONE;
+                    break;
+                }
                 hold(CTRL, t.owner, 0);
                 t.drag = D_CAM;
                 break;
+            case A_HOVER: hover(); break;
             case A_EXIT:
                 t.holdUntil = now + exitHold();
                 if (now >= t.holdUntil) exitNow(t);
@@ -1985,6 +2021,7 @@ public class FpsPad extends View {
                 || (b.act == A_PEDAL && sit != HELI);   // in tilt mode only one flight finger counts (sticks())
         // the left thumb moves in the left zone: a control there does not turn the view (like the left FIRE)
         if (aims && b.x < ZONE_X * w && b.y > BAR_Y * h && stickMode() != SM_NONE) aims = false;
+        if (!settings.slideAim && b.act != A_PEDAL) aims = false;
         t.slideAims = aims;
         if (aims) {
             // pressing and sliding aims with the same thumb
@@ -2141,6 +2178,54 @@ public class FpsPad extends View {
         drop(CTRL, t.owner);
         tapAt(KZ, ctrl ? at : 0);
         haptic();
+    }
+
+    /** LOOK that stays on: LeftCtrl stays down, and a finger that flies turns the camera until it is off. */
+    private void setLook(boolean on) {
+        if (on == lookLatch) return;
+        lookLatch = on;
+        if (on) hold(CTRL, OWN_LOOK, 0);
+        else drop(CTRL, OWN_LOOK);
+        for (int i = 0; i < tracks.size(); i++) {
+            Track t = tracks.valueAt(i);
+            if (t.drag != (on ? D_FLIGHT : D_CAM)) continue;
+            t.drag = on ? D_CAM : D_FLIGHT;
+            t.ax = t.x;
+            t.ay = t.y;
+        }
+    }
+
+    /** The middle mouse button in an aircraft, when LOOK is a toggle; false: the game gets the button. */
+    boolean lookButton(boolean down) {
+        if (editor != null || mode != MODE_PLAY || !settings.lookToggle || (sit != JET && sit != HELI)) return false;
+        if (down) {
+            now = SystemClock.uptimeMillis();
+            setLook(!lookLatch);
+            peripheralUsed();
+            service();
+            invalidate();
+        }
+        return true;
+    }
+
+    /** HOVER: tilt mode on or off. On, a helicopter nobody steers levels itself and keeps its height. */
+    private void hover() {
+        heliAssist = !heliAssist;
+        tiltGaveUp = false;
+        stickMap();                                      // the left stick's up and down: a climb rate, or W and S
+        GameActivity.log("[touch] hover " + (heliAssist ? "on" : "off"));
+    }
+
+    /** H on a keyboard, for a helicopter's pilot; false: the key goes to the game. */
+    boolean hoverKey(KeyEvent e) {
+        if (editor != null || mode != MODE_PLAY || sit != HELI || !bit(pw, 7)) return false;
+        if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) {
+            now = SystemClock.uptimeMillis();
+            hover();
+            service();
+            invalidate();
+        }
+        return true;
     }
 
     private void setCrouchLatch(boolean on) {
@@ -2785,9 +2870,11 @@ public class FpsPad extends View {
             case D_LOOK:
                 // the soldier's view is an accumulated angle: a drag maps 1:1
                 if (!roseOverlay) {
-                    float k = LOOK_SPEED * settings.look / 100f * 2.625f / density;
+                    boolean turret = turretSeat();
+                    float k = LOOK_SPEED * (turret ? settings.vehicleDragSpeed : settings.look) / 100f * 2.625f / density;
                     if (bit(ww, 2)) k = k * settings.zoomLook / 100f;
-                    look((t.x - t.lx) * k, (t.y - t.ly) * k);
+                    if (turret) turn((t.x - t.lx) * k, (t.y - t.ly) * k);
+                    else look((t.x - t.lx) * k, (t.y - t.ly) * k);
                 }
                 break;
             case D_AIM:
@@ -2823,6 +2910,54 @@ public class FpsPad extends View {
         }
     }
 
+    private boolean turretSeat() { return sit == TANK || sit == CAR || sit == GUNNER || sit == BOAT; }
+
+    /** Movement for a turret or a vehicle's camera. BF2 takes at most TICK_LAND counts a tick there and drops
+     *  the rest, so a quick swipe turned a tank no further than a slow one: what is too much for now waits (up to
+     *  TURN_WAIT seconds of turning) and sticks() sends it on. Swiping back drops what still waits, and so does a
+     *  finger that rests (turnStale): the turret stops where the player stops. */
+    private void turn(float dx, float dy) {
+        if (dx != 0 || dy != 0) turnAt = now;
+        if (dx * turnX < 0) turnX = 0;
+        if (dy * turnY < 0) turnY = 0;
+        float max = TICK_LAND * fps * TURN_WAIT;
+        turnX = clamp1(turnX + dx, max);
+        turnY = clamp1(turnY + dy, max);
+    }
+
+    /** Whether what still waits for the turret is too old: 100 ms while the finger is down (it rests), 200 ms after
+     *  a flick. */
+    private boolean turnStale() {
+        long rest = now - turnAt;
+        if (rest <= 100) return false;
+        for (int i = 0; i < tracks.size(); i++) if (tracks.valueAt(i).drag == D_LOOK) return true;
+        return rest > 200;
+    }
+
+    /** Mouse counts a radian: the soldier's view turns 0.15 degrees a count (axis scale 0.03 x the look factor 5,
+     *  Soldier.cpp), so 382 counts turn it one radian, as far as the phone turned. */
+    private static final float GYRO_COUNTS_PER_RADIAN = 382f;
+
+    /** Gyroscope aiming (GameActivity's sensor, in radians the phone turned since the last reading, about the
+     *  screen's up axis and its left-right axis): on foot, on ladders and in turrets, as the launcher set it;
+     *  never in menus, on HUD screens, in a comm rose, while MORE is open, or where the mouse steers (cars, boats,
+     *  aircraft). */
+    void gyro(float yaw, float pitch) {
+        if (settings.gyro == TouchSettings.GYRO_OFF || editor != null || !inGame || mode != MODE_PLAY || drawerOpen
+                || roseOverlay || isRose(hudMode)) return;
+        if (sit != FOOT && sit != LADDER && sit != CANOPY && sit != GUNNER && sit != PASSENGER && sit != TANK) return;
+        boolean zoom = bit(ww, 2);
+        if (settings.gyro == TouchSettings.GYRO_ZOOMED && !zoom) return;
+        if (settings.gyro == TouchSettings.GYRO_FIRING && !isDown(LMB)) return;
+        float k = GYRO_COUNTS_PER_RADIAN * settings.gyroSpeed / 100f * (zoom ? settings.zoomLook / 100f : 1f);
+        float x = yaw * k, y = pitch * k * settings.gyroVertical / 100f * (settings.gyroInvertY ? -1f : 1f);
+        now = SystemClock.uptimeMillis();
+        if (turretSeat()) {                              // at the turret's own pace, like a drag
+            turn(x, y);
+            service();
+        } else look(x, y);
+    }
+
     private static void look(float dx, float dy) {
         if (dx != 0 || dy != 0) GameActivity.mouse(0, MotionEvent.ACTION_MOVE, dx, dy, true);
     }
@@ -2835,7 +2970,7 @@ public class FpsPad extends View {
     private void sticks() {
         if (sit == HELI && stick != null && !drawerOpen) stickMap();   // the collective and yaw pulses run on time
         heliCollective();
-        boolean cam = false, any = false;
+        boolean cam = lookLatch, any = turnX != 0 || turnY != 0;
         Track flightTrack = null;
         for (int i = 0; i < tracks.size(); i++) {
             int d = tracks.valueAt(i).drag;
@@ -2898,6 +3033,14 @@ public class FpsPad extends View {
         }
         restX += vx * dt;
         restY += vy * dt;
+        if ((turnX != 0 || turnY != 0) && turnStale()) turnX = turnY = 0;
+        if (turnX != 0 || turnY != 0) {                                   // a drag's part of this frame
+            float max = TICK_LAND * fps * dt, x = clamp1(turnX, max), y = clamp1(turnY, max);
+            turnX -= x;
+            turnY -= y;
+            restX += x;
+            restY += y;
+        }
         int sx = (int) restX, sy = (int) restY;                           // whole counts; the rest waits
         restX -= sx;
         restY -= sy;
@@ -2909,7 +3052,7 @@ public class FpsPad extends View {
      *  released stick levels it, so it hovers. BF2 turns an aircraft by the mouse delta of each tick, so the
      *  pad sends what a pilot's hand would: a correction toward the wanted angle, damped by the turn rate. */
     private boolean heliTilt() {
-        if (sit != HELI || !settings.heliTilt || !attValid || !bit(pw, 7)) return false;
+        if (sit != HELI || !heliAssist || !attValid || !bit(pw, 7)) return false;
         if (tiltGaveUp) {
             // upside down or spinning: the stick is a plain rate stick until the helicopter is near level
             if (Math.abs(attPitch) < 15f && Math.abs(attRoll) < 15f) tiltGaveUp = false;
@@ -3087,7 +3230,7 @@ public class FpsPad extends View {
         return true;
     }
 
-    private static final int PAD_WHEEL = -1, PAD_SPRINT = -2;
+    private static final int PAD_WHEEL = -1, PAD_SPRINT = -2, PAD_LOOK_KEY = -3, PAD_HOVER = -4;
 
     private void padButton(int code, boolean down) {
         if (!down) {
@@ -3102,6 +3245,10 @@ public class FpsPad extends View {
         } else if (key == PAD_SPRINT) {
             padSprint = !padSprint;
             padLeftStick();
+        } else if (key == PAD_LOOK_KEY) {
+            setLook(!lookLatch);
+        } else if (key == PAD_HOVER) {
+            hover();
         } else if (key > 0) {
             padHeld.put(code, key);
             hold(key, OWN_PAD, 0);
@@ -3112,14 +3259,16 @@ public class FpsPad extends View {
         boolean play = mode == MODE_PLAY;
         switch (code) {
             case KeyEvent.KEYCODE_BUTTON_A: return play ? SPACE : LMB;
-            case KeyEvent.KEYCODE_BUTTON_B: return play ? CTRL : ESC;
+            case KeyEvent.KEYCODE_BUTTON_B:
+                if (play && settings.lookToggle && (sit == JET || sit == HELI)) return PAD_LOOK_KEY;
+                return play ? CTRL : ESC;
             case KeyEvent.KEYCODE_BUTTON_X: return play ? KR : ENTER;
             case KeyEvent.KEYCODE_BUTTON_Y: return play ? KE : RMB;
             case KeyEvent.KEYCODE_BUTTON_L1: return play ? KQ : 0;
             case KeyEvent.KEYCODE_BUTTON_R1: return play ? (sit == FOOT ? PAD_WHEEL : KF) : 0;
             case KeyEvent.KEYCODE_BUTTON_L2: return RMB;                // pads that report the triggers as buttons
             case KeyEvent.KEYCODE_BUTTON_R2: return LMB;
-            case KeyEvent.KEYCODE_BUTTON_THUMBL: return play ? PAD_SPRINT : 0;
+            case KeyEvent.KEYCODE_BUTTON_THUMBL: return !play ? 0 : sit == HELI ? PAD_HOVER : PAD_SPRINT;
             case KeyEvent.KEYCODE_BUTTON_THUMBR: return play ? KC : 0;
             case KeyEvent.KEYCODE_BUTTON_START: return ESC;
             case KeyEvent.KEYCODE_BUTTON_SELECT: return TAB;
@@ -3272,7 +3421,7 @@ public class FpsPad extends View {
         boolean busy = tracks.size() > 0 || keysBusy() || hudBtn != 0 || roseWaitKey != 0 || keyboardAt != 0
                 || secondTickAt != 0 || aimWish != zoomed
                 || (sit == HELI && mode == MODE_PLAY && heliTilt())    // tilt mode levels with no finger down
-                || altHeld || padDeflected(padRX, padRY) || padDeflected(padLX, padLY);
+                || altHeld || turnX != 0 || turnY != 0 || padDeflected(padRX, padRY) || padDeflected(padLX, padLY);
         if (busy && !serviceQueued) {
             serviceQueued = true;
             postOnAnimation(serviceRun);
@@ -3528,6 +3677,8 @@ public class FpsPad extends View {
             case A_RELOAD: lit = bit(ww, 4) || b.fingers > 0; pulse = lowAmmo(); break;
             case A_CROUCH: lit = pose() == 1 || pose() == 2; break;
             case A_DUCK: lit = crouchLatch || b.fingers > 0; break;
+            case A_LOOK: lit = lookLatch || b.fingers > 0; break;
+            case A_HOVER: lit = heliAssist; break;
             case A_CHUTE: lit = chuteState != 0 || b.fingers > 0; dim = !bit(pw, 6); break;
             case A_EXIT: progress = exitProgress(b); lit = b.fingers > 0; break;
             case A_MORE: lit = drawerOpen; break;

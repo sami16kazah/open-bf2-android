@@ -272,6 +272,8 @@ final class TouchLayout {
             {"thrup", PLAY, "THR+ in jets \u00B7 UP in helicopters (pedals)"},
             {"thrdown", PLAY, "THR- in jets \u00B7 DOWN in helicopters (pedals)"},
             {"boost", PLAY, "AB: afterburner (jet pedals)"},
+            {"ffire", PLAY, "left FIRE on foot (a launcher option)"},
+            {"hover", PLAY, "HOVER in helicopters: levels it and holds its height, on or off"},
     };
     /** Resolving ignores hide=1 for these, and the editor refuses it: MORE holds EDIT HUD, KEYS the keyboard. */
     static final Set<String> UNHIDEABLE = set("more", "m.keys", "h.keys");

@@ -18,6 +18,7 @@ import java.util.List;
  * <li>BF2_VIEW_DISTANCE: that preset's view distance for a new profile.</li>
  * <li>Profiles that exist already get the preset's rows in their Video.con.</li>
  * <li>Very low also draws the frame at 540 lines instead of 720 (the back buffer is scaled to the screen).</li>
+ * <li>The player can choose the lines too (.render-lines), whatever the preset.</li>
  * <li>BF2_FPS_CAP: frames a second at most (0 = no limit), the engine's lockFps.</li>
  * </ul>
  */
@@ -48,10 +49,17 @@ final class Graphics {
     static final String[] FPS_NAMES = {"30 fps", "45 fps", "60 fps", "90 fps", "120 fps", "Off (no limit, runs hotter)"};
     static final int DEFAULT_FPS_CAP = 60;
 
+    /** The resolution's choices, in lines (0 = the preset's), and their names. */
+    static final int[] LINES = {0, 450, 540, 640, 720, 900, 1080};
+    static final String[] LINES_NAMES = {"By quality (720 lines; 540 on Very low)", "450 lines (fastest, blurry)", "540 lines",
+            "640 lines", "720 lines", "900 lines", "1080 lines (sharpest, needs a fast phone)"};
+
     private Graphics() {}
 
     private static File marker(File game) { return new File(game, ".graphics"); }
     private static File fpsMarker(File game) { return new File(game, ".fps-cap"); }
+    private static File linesMarker(File game) { return new File(game, ".render-lines"); }
+    private static File showFpsMarker(File game) { return new File(game, ".show-fps"); }
 
     static int current(File game) {
         try (FileInputStream in = new FileInputStream(marker(game))) {
@@ -72,20 +80,34 @@ final class Graphics {
     /** A preset's radio button label. */
     static String shownName(int preset) { return NAMES[preset] + (preset == 3 ? " (older phones)" : ""); }
 
-    static int fpsCap(File game) {
-        try (FileInputStream in = new FileInputStream(fpsMarker(game))) {
+    static int fpsCap(File game) { return number(fpsMarker(game), FPS_CAPS, DEFAULT_FPS_CAP); }
+
+    static void setFpsCap(File game, int cap) { setNumber(fpsMarker(game), cap); }
+
+    /** The chosen lines, 0 for the preset's. */
+    static int lines(File game) { return number(linesMarker(game), LINES, 0); }
+
+    static void setLines(File game, int lines) { setNumber(linesMarker(game), lines); }
+
+    static boolean showFps(File game) { return number(showFpsMarker(game), new int[] {0, 1}, 0) == 1; }
+
+    static void setShowFps(File game, boolean on) { setNumber(showFpsMarker(game), on ? 1 : 0); }
+
+    /** The number a marker file holds, if it is one of the allowed. */
+    private static int number(File marker, int[] allowed, int otherwise) {
+        try (FileInputStream in = new FileInputStream(marker)) {
             byte[] b = new byte[8];
             int n = in.read(b);
             int v = Integer.parseInt(new String(b, 0, Math.max(0, n), "US-ASCII").trim());
-            for (int cap : FPS_CAPS) if (cap == v) return v;
+            for (int a : allowed) if (a == v) return v;
         } catch (Exception ignored) {
         }
-        return DEFAULT_FPS_CAP;
+        return otherwise;
     }
 
-    static void setFpsCap(File game, int cap) {
-        try (FileOutputStream out = new FileOutputStream(fpsMarker(game))) {
-            out.write(Integer.toString(cap).getBytes("US-ASCII"));
+    private static void setNumber(File marker, int value) {
+        try (FileOutputStream out = new FileOutputStream(marker)) {
+            out.write(Integer.toString(value).getBytes("US-ASCII"));
         } catch (Exception ignored) {
         }
     }
@@ -97,7 +119,10 @@ final class Graphics {
     static String viewDistance(int preset) { return VIEW_DISTANCE[preset]; }
 
     /** The lines the frame is drawn at (at most; a smaller screen keeps its own). */
-    static int renderLines(int preset) { return RENDER_LINES[preset]; }
+    static int renderLines(File game) {
+        int chosen = lines(game);
+        return chosen != 0 ? chosen : RENDER_LINES[current(game)];
+    }
 
     /** Every profile under state/OpenBF2/Profiles takes the preset (rows not named here stay). */
     static void applyToProfiles(File state, int preset) {

@@ -194,13 +194,13 @@ public class GameActivity extends SDLActivity {
         return "main";
     }
 
-    /** The render size: the screen's aspect at 720 lines, 540 on Very low (the back buffer is scaled to the screen). */
+    /** The render size: the screen's aspect at the launcher's lines (the back buffer is scaled to the screen). */
     @Override
     protected String[] getArguments() {
         DisplayMetrics m = new DisplayMetrics();
         getWindowManager().getDefaultDisplay().getRealMetrics(m);
         int w = Math.max(m.widthPixels, m.heightPixels), h = Math.min(m.widthPixels, m.heightPixels);
-        int height = Math.min(h, Graphics.renderLines(Graphics.current(SetupActivity.gameDir(this))));
+        int height = Math.min(h, Graphics.renderLines(SetupActivity.gameDir(this)));
         int width = Math.round(height * (float) w / h) & ~1;
         String[] screen = {"+fullscreen", "1", "+szx", Integer.toString(width), "+szy", Integer.toString(height)};
         if (restart != null) {
@@ -333,6 +333,7 @@ public class GameActivity extends SDLActivity {
         pad = new FpsPad(this);
         mLayout.addView(pad, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        addRate();
         ui.post(poll);
     }
 
@@ -361,9 +362,42 @@ public class GameActivity extends SDLActivity {
             pad.setHeight(states[5]);
             pad.setState(states[0], states[1], states[2], states[3]);
             pad.setPlaying(inGame != 0);
+            if (rate != null) showRate((states[2] >>> 16) & 0xffff);
             ui.postDelayed(this, 50);
         }
     };
+
+    // the launcher's "Show the frame rate": the engine's frame counter over a second (it stands still in the
+    // menus: nothing is shown there), with the battery's temperature
+    private android.widget.TextView rate;
+    private long rateAt;
+    private int rateFrames;
+
+    private void addRate() {
+        if (!Graphics.showFps(SetupActivity.gameDir(this))) return;
+        rate = new android.widget.TextView(this);
+        rate.setTextColor(0xffffffff);
+        rate.setTextSize(12);
+        rate.setShadowLayer(3, 1, 1, 0xff000000);
+        android.widget.RelativeLayout.LayoutParams at = new android.widget.RelativeLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        at.addRule(android.widget.RelativeLayout.CENTER_HORIZONTAL);
+        mLayout.addView(rate, at);
+    }
+
+    private void showRate(int frames) {
+        long now = android.os.SystemClock.uptimeMillis();
+        if (rateAt != 0 && now - rateAt < 1000) return;
+        if (rateAt != 0) {
+            int fps = Math.round(((frames - rateFrames) & 0xffff) * 1000f / (now - rateAt));
+            android.content.Intent battery = registerReceiver(null,
+                    new android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED));
+            int tenths = battery != null ? battery.getIntExtra(android.os.BatteryManager.EXTRA_TEMPERATURE, 0) : 0;
+            rate.setText(fps == 0 ? "" : tenths > 0 ? fps + " fps   " + tenths / 10 + " \u00b0C" : fps + " fps");
+        }
+        rateAt = now;
+        rateFrames = frames;
+    }
 
     @Override
     protected void onDestroy() {
@@ -390,8 +424,68 @@ public class GameActivity extends SDLActivity {
             else if (event.getAction() == KeyEvent.ACTION_UP) onNativeKeyUp(KeyEvent.KEYCODE_ESCAPE);
             return true;
         }
-        if (pad != null && event.getDevice() != null && !event.getDevice().isVirtual()) pad.peripheralUsed();
+        if (pad != null && event.getDevice() != null && !event.getDevice().isVirtual()) {
+            pad.peripheralUsed();
+            // H is free in BF2's controls: a helicopter pilot's HOVER on a keyboard
+            if (nativeReady && event.getKeyCode() == KeyEvent.KEYCODE_H && pad.hoverKey(event)) return true;
+        }
         return super.dispatchKeyEvent(event);
+    }
+
+    @Override
+    protected void onPause() {
+        stopGyro();
+        super.onPause();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        startGyro();
+    }
+
+    // gyroscope aiming (TouchSettings.gyro): the phone's turn rates, in the screen's axes, as look movement for the
+    // touch controls
+    private android.hardware.SensorManager sensors;
+    private long gyroAt;
+    private final android.hardware.SensorEventListener gyroListener = new android.hardware.SensorEventListener() {
+        @Override public void onSensorChanged(android.hardware.SensorEvent e) {
+            if (gyroAt == 0) {
+                gyroAt = e.timestamp;
+                return;
+            }
+            float dt = Math.min((e.timestamp - gyroAt) * 1e-9f, 0.1f);
+            gyroAt = e.timestamp;
+            // device axes (portrait: x right, y up, z out of the screen) to the screen's at its rotation
+            float x = e.values[0], y = e.values[1];
+            float sx, sy;
+            switch (getWindowManager().getDefaultDisplay().getRotation()) {
+                case android.view.Surface.ROTATION_90: sx = -y; sy = x; break;
+                case android.view.Surface.ROTATION_180: sx = -x; sy = -y; break;
+                case android.view.Surface.ROTATION_270: sx = y; sy = -x; break;
+                default: sx = x; sy = y; break;
+            }
+            // a little dead zone against the sensor's noise while the phone is held still
+            if (Math.abs(sx) < 0.015f) sx = 0;
+            if (Math.abs(sy) < 0.015f) sy = 0;
+            // turning the phone right (clockwise from above) turns the view right; tipping its top towards you
+            // looks up (mouse down is positive y)
+            if (pad != null && (sx != 0 || sy != 0)) pad.gyro(-sy * dt, -sx * dt);
+        }
+        @Override public void onAccuracyChanged(android.hardware.Sensor s, int accuracy) {}
+    };
+
+    private void startGyro() {
+        if (TouchSettings.load(this).gyro == TouchSettings.GYRO_OFF) return;
+        sensors = (android.hardware.SensorManager) getSystemService(Context.SENSOR_SERVICE);
+        android.hardware.Sensor gyro = sensors != null ? sensors.getDefaultSensor(android.hardware.Sensor.TYPE_GYROSCOPE) : null;
+        if (gyro == null) return;
+        gyroAt = 0;
+        sensors.registerListener(gyroListener, gyro, android.hardware.SensorManager.SENSOR_DELAY_GAME);
+    }
+
+    private void stopGyro() {
+        if (sensors != null) sensors.unregisterListener(gyroListener);
     }
 
     /** SDL's surface, with the mouse buttons fixed for the game: while SDL holds the mouse (pointer capture, in
@@ -406,6 +500,8 @@ public class GameActivity extends SDLActivity {
                 int action = event.getActionMasked();
                 if (action == android.view.MotionEvent.ACTION_BUTTON_PRESS
                         || action == android.view.MotionEvent.ACTION_BUTTON_RELEASE) {
+                    if (pad != null && event.getActionButton() == android.view.MotionEvent.BUTTON_TERTIARY
+                            && pad.lookButton(action == android.view.MotionEvent.ACTION_BUTTON_PRESS)) return true;
                     onNativeMouse(event.getButtonState(), action == android.view.MotionEvent.ACTION_BUTTON_PRESS
                             ? android.view.MotionEvent.ACTION_DOWN : android.view.MotionEvent.ACTION_UP, 0, 0, true);
                     if (pad != null) pad.peripheralUsed();

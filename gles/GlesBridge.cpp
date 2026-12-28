@@ -401,7 +401,7 @@ static void memoryNote()
 // that is already set is not sent to the driver again: D3D9 draws describe their whole state, and sending all
 // of it was 60-100 driver calls per draw (Project Reality draws over a thousand objects a frame).
 // BF2_GLES_NO_CACHE=1 sends everything, to compare. DrawStats counts for the [perf] log line.
-struct DrawStats { double draws = 0, triangles = 0, programs = 0, constants = 0, textures = 0, bytes = 0; };
+struct DrawStats { double draws = 0, opaque = 0, triangles = 0, programs = 0, constants = 0, textures = 0, bytes = 0; };
 static DrawStats gStats;
 namespace gs {
 static bool gOff = false;
@@ -617,6 +617,7 @@ struct VertexLayout { std::vector<VertexElement> elements; };
 struct Program {
     ProgramDesc desc;
     GLuint shader = 0;
+    mutable GLuint opaque = 0; // the pixel shader without its alpha test (see createProgram)
     std::string error;
     unsigned floats = 0, ints = 0, bools = 0; // uniform array lengths (vec4, ivec4, bool)
 };
@@ -645,11 +646,12 @@ struct Frame {
     GLuint vao = 0, readFbo = 0, scratchVbo[16] = {}, scratchIbo = 0, emptyFragment = 0;
     GLuint unbound[3] = {}; // 2D, cube, 3D
     std::map<FboKey, GLuint> fbos;
-    std::map<std::pair<const Program*, const Program*>, Linked> programs;
+    std::map<std::tuple<const Program*, const Program*, bool>, Linked> programs; // vertex, pixel, without the alpha test
     std::map<SamplerKey, GLuint> samplers;
     Occlusion* counting = nullptr;
     // the last draw's program pair and framebuffer, and each unit's last sampler: found without a map lookup
     const Program *lastVertex = nullptr, *lastFragment = nullptr;
+    bool lastOpaque = false;
     Linked* lastLinked = nullptr;
     struct { bool known = false; SamplerKey key{}; GLuint id = 0; } lastSampler[32];
     bool lastFboKnown = false;
@@ -945,9 +947,9 @@ static void perfNote(double swapMs)
     last = now;
     if (now - windowStart < 10000 || !frames) return;
     const double cpu = clockMs(CLOCK_THREAD_CPUTIME_ID), n = frames;
-    glesLog("[perf] %.1f fps, frame %.1f ms (worst %.0f, %u over 50), cpu %.1f, swap %.1f | per frame: %.0f draws, %.0fk triangles, "
+    glesLog("[perf] %.1f fps, frame %.1f ms (worst %.0f, %u over 50), cpu %.1f, swap %.1f | per frame: %.0f draws (%.0f opaque), %.0fk triangles, "
             "%.0f programs, %.0f constant sets, %.0f textures, %.0f KB to buffers", n * 1000 / (now - windowStart), (now - windowStart) / n,
-            worst, slow, (cpu - cpuStart) / n, swap / n, gStats.draws / n, gStats.triangles / n / 1000, gStats.programs / n,
+            worst, slow, (cpu - cpuStart) / n, swap / n, gStats.draws / n, gStats.opaque / n, gStats.triangles / n / 1000, gStats.programs / n,
             gStats.constants / n, gStats.textures / n, gStats.bytes / n / 1024);
     windowStart = now; cpuStart = cpu; swap = worst = 0; frames = slow = 0;
     gStats = DrawStats{};
@@ -958,6 +960,12 @@ PresentResult present(Frame* f, void* window, bool)
     stopCounting(f);
     int w = 0, h = 0;
     SDL_GetWindowSizeInPixels(target, &w, &h);
+    if (f->depthBuffer && f->depthTex.id) {
+        // The next frame starts with a clear: a tiled GPU need not write this frame's depth to memory.
+        framebuffer(f, &f->color, 0, 0, &f->depthTex, 0, 0);
+        const GLenum depth = f->depthTex.gl.stencil ? GL_DEPTH_STENCIL_ATTACHMENT : GL_DEPTH_ATTACHMENT;
+        glInvalidateFramebuffer(GL_FRAMEBUFFER, 1, &depth);
+    }
     const GLuint from = framebuffer(f, &f->color, 0, 0, nullptr, 0, 0);
     gs::framebuffer(GL_READ_FRAMEBUFFER, from);
     gs::framebuffer(GL_DRAW_FRAMEBUFFER, 0);
@@ -1393,7 +1401,18 @@ Program* createProgram(Frame*, const ProgramDesc& desc)
         glesLog("%s shader compile failed: %s\n----\n%s\n----", desc.vertex ? "vertex" : "pixel", info, source);
         glDeleteShader(p->shader);
         p->shader = 0;
-    } else if (std::getenv("BF2_GLES_DUMP")) {
+    } else if (const std::size_t version = text.find('\n'); !desc.vertex && version != std::string::npos && text.find("#ifndef BF2_OPAQUE") != std::string::npos) {
+        // Most draws have the alpha test off, but a shader that holds a discard at all makes a tiled GPU
+        // shade pixels that something nearer covers (no early depth write, no hidden surface removal). Those
+        // draws take a second shader without it; both write the same colours and depths. The idea is from
+        // odayX2004's fork of this port.
+        const std::string without = text.substr(0, version + 1) + "#define BF2_OPAQUE 1\n" + text.substr(version + 1);
+        const char* plain = without.c_str();
+        p->opaque = glCreateShader(GL_FRAGMENT_SHADER);
+        glShaderSource(p->opaque, 1, &plain, nullptr);
+        glCompileShader(p->opaque); // not asked how it went: link() finds out, and a driver may compile meanwhile
+    }
+    if (p->shader && std::getenv("BF2_GLES_DUMP")) {
         static unsigned n = 0;
         glesLog("program %u (%s):\n%s", ++n, desc.vertex ? "vertex" : "pixel", source);
     }
@@ -1405,24 +1424,25 @@ void destroyProgram(Program* p)
     if (!p) return;
     if (gFrame)
         for (auto it = gFrame->programs.begin(); it != gFrame->programs.end();) {
-            if (it->first.first == p || it->first.second == p) {
+            if (std::get<0>(it->first) == p || std::get<1>(it->first) == p) {
                 if (it->second.program) { gs::deletedProgram(it->second.program); glDeleteProgram(it->second.program); }
                 gFrame->lastLinked = nullptr;
                 it = gFrame->programs.erase(it);
             } else ++it;
         }
     if (p->shader) glDeleteShader(p->shader);
+    if (p->opaque) glDeleteShader(p->opaque);
     delete p;
 }
-static Linked* link(Frame* f, const Program* vs, const Program* fs, std::string& error)
+static Linked* link(Frame* f, const Program* vs, const Program* fs, bool opaque, std::string& error)
 {
-    if (f->lastLinked && f->lastVertex == vs && f->lastFragment == fs) return f->lastLinked;
-    const auto key = std::make_pair(vs, fs);
+    if (f->lastLinked && f->lastVertex == vs && f->lastFragment == fs && f->lastOpaque == opaque) return f->lastLinked;
+    const auto key = std::make_tuple(vs, fs, opaque);
     auto it = f->programs.find(key);
     if (it != f->programs.end()) {
         if (!it->second.program) error = "program link failed earlier";
         if (!it->second.program) return nullptr;
-        f->lastVertex = vs; f->lastFragment = fs;
+        f->lastVertex = vs; f->lastFragment = fs; f->lastOpaque = opaque;
         return f->lastLinked = &it->second;
     }
     Linked l;
@@ -1434,11 +1454,18 @@ static Linked* link(Frame* f, const Program* vs, const Program* fs, std::string&
         glCompileShader(f->emptyFragment);
     }
     glAttachShader(l.program, vs->shader);
-    glAttachShader(l.program, fs ? fs->shader : f->emptyFragment);
+    glAttachShader(l.program, !fs ? f->emptyFragment : opaque ? fs->opaque : fs->shader);
     for (const auto& in : vs->desc.inputs) glBindAttribLocation(l.program, in.reg, ("bf2_in" + std::to_string(in.reg)).c_str());
     glLinkProgram(l.program);
     GLint ok = 0;
     glGetProgramiv(l.program, GL_LINK_STATUS, &ok);
+    if (!ok && opaque) { // the full shader draws it as well
+        glesLog("a shader without its alpha test does not link: using the full one");
+        glDeleteProgram(l.program);
+        glDeleteShader(fs->opaque);
+        fs->opaque = 0;
+        return link(f, vs, fs, false, error);
+    }
     if (!ok) {
         char info[4096] = {};
         glGetProgramInfoLog(l.program, sizeof(info) - 1, nullptr, info);
@@ -1466,7 +1493,7 @@ static Linked* link(Frame* f, const Program* vs, const Program* fs, std::string&
             if (at >= 0) glUniform1i(at, GLint(s.slot));
         }
     glCheck("link");
-    f->lastVertex = vs; f->lastFragment = fs;
+    f->lastVertex = vs; f->lastFragment = fs; f->lastOpaque = opaque;
     return f->lastLinked = &(f->programs[key] = l);
 }
 // Constants arrive packed as Device's packUniforms lays them out: vec4 floats, ivec4 ints, one byte per bool.
@@ -1586,6 +1613,7 @@ void destroyOcclusion(Occlusion* o)
     delete o;
 }
 void occlusionBegin(Occlusion* o) { dropQueries(o); }
+static bool gLateOcclusionCounts = false;
 int occlusionResult(Frame* f, Occlusion* o, bool flush, std::uint64_t& samples)
 {
     if (f->counting == o) stopCounting(f);
@@ -1594,8 +1622,14 @@ int occlusionResult(Frame* f, Occlusion* o, bool flush, std::uint64_t& samples)
     // (Geom/SkyDome.cpp queryReadOcclusionResult), and culls terrain patches that report nothing
     // (QuadPatch.cpp TerrainCuller::filterOccluded). A tiled GPU answers two or three frames late, so
     // a patch hidden then would be culled now as it comes into view: terrain near the player blinks
-    // out while walking and turning. A result older than the last frame counts as visible.
-    const bool stale = !o->queries.empty() && f->frames > o->issued + 1;
+    // out while walking and turning. A result older than the last frame counts as visible - but not for
+    // the sun's glare (gLateOcclusionCounts, set by SkyDome.cpp), which keeps its last answer until a new
+    // one comes: there it made the glare shine through walls and hills on every phone (found by
+    // odayX2004's fork of this port).
+    const bool stale = !gLateOcclusionCounts && !o->queries.empty() && f->frames > o->issued + 1;
+    // BF2_GLES_LATE_QUERIES=<frames>: answer as late as a tiled GPU does, to test the above on a PC.
+    static const unsigned long late = std::getenv("BF2_GLES_LATE_QUERIES") ? std::strtoul(std::getenv("BF2_GLES_LATE_QUERIES"), nullptr, 10) : 0;
+    if (late && !o->queries.empty() && f->frames < o->issued + late) return 0;
     for (GLuint q : o->queries) {
         GLuint ready = 0;
         glGetQueryObjectuiv(q, GL_QUERY_RESULT_AVAILABLE, &ready);
@@ -1620,8 +1654,11 @@ bool draw(Frame* f, const DrawCall& c, std::string& error)
     const auto& s = c.state;
     const Program* fragment = c.fragment;
     if (fragment && !fragment->shader) { error = "pixel shader: " + fragment->error; return false; }
-    Linked* l = link(f, c.vertex, fragment, error);
+    // fragmentAlpha[0]: the alpha test's comparison, 0 with the test off, 8 = always passes
+    const bool opaque = fragment && fragment->opaque && (c.fragmentAlpha[0] == 0.0f || c.fragmentAlpha[0] == 8.0f);
+    Linked* l = link(f, c.vertex, fragment, opaque, error);
     if (!l) return false;
+    if (opaque) ++gStats.opaque;
 
     // occlusion: one ANY_SAMPLES_PASSED query per run of draws counted for the same D3D query
     if (c.occlusion != f->counting) {
@@ -1767,3 +1804,6 @@ bool draw(Frame* f, const DrawCall& c, std::string& error)
 }
 
 } // namespace bf2metal
+
+// SkyDome.cpp, around its reads of the sun's occlusion query (see occlusionResult).
+extern "C" void bf2GlesLateOcclusionCounts(bool counts) { bf2metal::gLateOcclusionCounts = counts; }

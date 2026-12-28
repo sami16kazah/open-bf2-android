@@ -374,6 +374,14 @@ public class SetupActivity extends Activity {
         for (int i = 0; i < Graphics.FPS_CAPS.length; i++) if (Graphics.FPS_CAPS[i] == capNow) capIndex = i;
         choice(root, "Frame rate limit (lower is steadier, cooler and saves battery; 90 and 120 need a screen that fast)",
                 Graphics.FPS_NAMES, capIndex, v -> Graphics.setFpsCap(game, Graphics.FPS_CAPS[v]));
+        // the lines the picture is drawn at (GameActivity.getArguments): fewer for a slow or hot graphics chip
+        int linesIndex = 0;
+        final int linesNow = Graphics.lines(game);
+        for (int i = 0; i < Graphics.LINES.length; i++) if (Graphics.LINES[i] == linesNow) linesIndex = i;
+        choice(root, "Resolution (fewer lines are faster and cooler, more are sharper; the picture always fills the screen)",
+                Graphics.LINES_NAMES, linesIndex, v -> Graphics.setLines(game, Graphics.LINES[v]));
+        final CheckBox showFps = check(root, "Show the frame rate and the battery's temperature in the game", Graphics.showFps(game));
+        showFps.setOnCheckedChangeListener((b, on) -> Graphics.setShowFps(game, on));
         // touch controls (FpsPad)
         final TouchSettings touch = TouchSettings.load(this);
         TextView touchLabel = new TextView(this);
@@ -412,11 +420,24 @@ public class SetupActivity extends Activity {
                 25, 100, touch.spread, v -> touch.spread = v);
         choice(root, "Aiming in tanks, gunner seats, jeeps and boats",
                 new String[] {"Stick (hold to keep turning)", "Drag"}, touch.vehicleDrag ? 1 : 0, v -> touch.vehicleDrag = v == 1);
+        slider(root, "Drag speed in those seats (%)", 25, 400, touch.vehicleDragSpeed, v -> touch.vehicleDragSpeed = v);
         slider(root, "Turret stick speed (%)", 50, 200, touch.turret, v -> touch.turret = v);
         slider(root, "Turret stick up and down speed (% of sideways)", 40, 100, touch.turretVertical, v -> touch.turretVertical = v);
         slider(root, "Flight stick speed, jets and helicopters (%)", 25, 300, touch.flight, v -> touch.flight = v);
-        final CheckBox heliTilt = check(root, "Helicopter: the right stick tilts it and it levels itself when let go (off: the stick turns it, like a mouse)", touch.heliTilt);
+        final CheckBox heliTilt = check(root, "Helicopter: the right stick tilts it and it levels itself when let go (off: the stick turns it, like a mouse); the HOVER button, or H on a keyboard, switches it in the game", touch.heliTilt);
         slider(root, "Helicopter lean at full stick (degrees)", 5, 35, touch.heliTiltMax, v -> touch.heliTiltMax = v);
+        choice(root, "LOOK in jets and helicopters", new String[] {"Hold", "Tap: on / off (the middle mouse button too)"},
+                touch.lookToggle ? 1 : 0, v -> touch.lookToggle = v == 1);
+        if (((android.hardware.SensorManager) getSystemService(SENSOR_SERVICE))
+                .getDefaultSensor(android.hardware.Sensor.TYPE_GYROSCOPE) != null) {
+            choice(root, "Gyroscope aiming (turn and tilt the phone to aim; on foot and in turrets)",
+                    new String[] {"Off", "Always", "Only while zoomed (AIM)", "Only while firing"}, touch.gyro, v -> touch.gyro = v);
+            slider(root, "Gyroscope speed (%; 100 turns the view as far as the phone)", 25, 300, touch.gyroSpeed,
+                    v -> touch.gyroSpeed = v);
+            slider(root, "Gyroscope up and down speed (% of sideways)", 25, 200, touch.gyroVertical, v -> touch.gyroVertical = v);
+            CheckBox gyroInvert = check(root, "Gyroscope: invert up and down", touch.gyroInvertY);
+            gyroInvert.setOnCheckedChangeListener((b, on) -> touch.gyroInvertY = on);
+        }
         choice(root, "WPN tap", new String[] {"Previous weapon", "Next weapon"}, touch.wpnNext ? 1 : 0, v -> touch.wpnNext = v == 1);
         slider(root, "EXIT hold (ms; ejecting and aircraft seats +100)", 0, 800, touch.exitHold, v -> touch.exitHold = v);
         slider(root, "Shortest key press (ms)", 80, 200, touch.minPress, v -> touch.minPress = v);
@@ -430,6 +451,8 @@ public class SetupActivity extends Activity {
         final CheckBox pedalJet = check(root, "Pedals in jets: hold THR+ for throttle, AB for afterburner, THR- to slow down; the stick is the rudder (no THR lock)", (touch.pedals & 2) != 0);
         final CheckBox pedalHeli = check(root, "Pedals in helicopters: hold UP or DOWN to climb or descend; the stick only turns", (touch.pedals & 4) != 0);
         final CheckBox leftFire = check(root, "Left FIRE in seats that cannot move (gunners, passengers)", touch.leftFire);
+        final CheckBox slideAim = check(root, "Sliding on FIRE and AIM turns the view (off: those buttons only press)", touch.slideAim);
+        final CheckBox footFire = check(root, "Left FIRE on foot too: a second button at the upper left for the index finger (EDIT HUD moves it)", touch.footFire);
         final CheckBox hints = check(root, "Control hints (stick legends, one-time tips)", touch.hints);
         final CheckBox invertFlight = check(root, "Flight stick: push up for nose up (off: push up for nose down)", touch.invertFlight);
         final CheckBox haptics = check(root, "Vibrate on button press", touch.haptics);
@@ -460,6 +483,8 @@ public class SetupActivity extends Activity {
             touch.forwardLock = forwardLock.isChecked();
             touch.pedals = (pedalLand.isChecked() ? 1 : 0) | (pedalJet.isChecked() ? 2 : 0) | (pedalHeli.isChecked() ? 4 : 0);
             touch.leftFire = leftFire.isChecked();
+            touch.footFire = footFire.isChecked();
+            touch.slideAim = slideAim.isChecked();
             touch.hints = hints.isChecked();
             touch.invertFlight = invertFlight.isChecked();
             touch.haptics = haptics.isChecked();

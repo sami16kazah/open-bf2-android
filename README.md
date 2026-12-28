@@ -31,6 +31,21 @@ without crashing, including the whole-map 64-player layers of community packs. T
   original map files are added (see [Online play](#online-play-openspy-bf2hub)).
 - Other mods added with the launcher's Add mods (Desert Conflict Xtended, Alpha Project).
 
+New in [v2026.12.28](https://github.com/sami16kazah/open-bf2-android/releases/tag/v2026.12.28), most of it asked for in
+the [issues](https://github.com/sami16kazah/open-bf2-android/issues) or found in forks of this port. Tested on the PC
+version of the port; reports from phones are welcome:
+
+- Gyroscope aiming: off, always, only while zoomed or only while firing (see [Touch controls](#touch-controls)).
+- A left FIRE button on foot for the index finger, and a setting to stop FIRE and AIM from turning the view.
+- Tank turrets follow a swipe properly: they had thrown most of a fast swipe away. Drag speed 25-400 %.
+- Helicopters: a HOVER button (H on a keyboard) switches the self-levelling mode in flight. LOOK can be a switch
+  instead of a hold, and the middle mouse button works it.
+- Mods with more than 2,048 effects, such as AIX, no longer write past the end of the game's tables.
+- Picture: a choice of resolution (450 to 1080 lines) and a frame rate display with the battery's temperature. Less
+  work for the graphics chip: most things are drawn with simpler shaders. The sun no longer glares through walls.
+- About 40 crash and bot fixes from [Ryan1490's OpenBF2 fork](https://github.com/Ryan1490/OpenBF2) and from OpenBF2
+  itself, among them crashes at the end of a round, when bots change sides, and with bots in mods.
+
 New in [v2026.12.26](https://github.com/sami16kazah/open-bf2-android/releases/tag/v2026.12.26). This build is tested
 on the PC version of the port; reports from phones are welcome:
 
@@ -109,6 +124,32 @@ The mod's own main menu, its online servers and its voice chat work only with it
 available. It needs a faster phone and more memory than Battlefield 2, and the first start of each map takes long.
 Press Back twice to leave a match. Details: [docs/project-reality.md](docs/project-reality.md).
 
+## Mods
+
+The launcher's Add mods adds a mod from a folder, a .zip or a self-extracting .exe (see [In the app](#in-the-app)).
+Tried so far, on the PC version of the port unless noted:
+
+| Mod | State |
+| --- | --- |
+| Special Forces (the expansion) | plays, with bots; also on a phone |
+| Project Reality: BF2 1.9 | plays, with bots in co-op (see [Project Reality](#project-reality)) |
+| Desert Conflict Xtended 0.22b | plays; bots on 12 of its 38 maps |
+| Alpha Project 0.2 | plays, with bots on all 13 maps |
+| 64-player singleplayer map packs | play, with bots on the whole map |
+
+Other mods may work: please report how it went in an [issue](https://github.com/sami16kazah/open-bf2-android/issues).
+A player reports AIX, IDF and BF2 2043 running with a raised effect limit and one line of the mod's Python turned off;
+the limit is raised in this port now, the Python part is not looked at yet.
+
+## 64-player maps
+
+Battlefield 2 ships the bots' navigation data (where they can walk and drive) only for each map's 16-player area. On the
+original maps a 32 or 64-player game **with bots** therefore plays the 16-player area with more bots: on the big
+layout most of them would stand still at their bases. To play the whole map:
+
+- without bots, host or join a Conquest game (Multiplayer): it loads the real 32 and 64-player layouts;
+- with bots, add a community map pack that brings navigation data for the whole map (Add maps in the launcher).
+
 ## In the app
 
 - Bots in singleplayer and in co-op games you host (LAN or internet), on every map at 16, 32 and 64
@@ -166,14 +207,17 @@ Press Back twice to leave a match. Details: [docs/project-reality.md](docs/proje
   and saves battery. The game also asks Android for the screen rate that fits the limit (60 Hz for 30 and 60,
   90 Hz for 45 and 90 where the screen has it, the fastest when off), so 90 and 120 need a screen that fast.
   Waiting for the next frame no longer keeps a CPU core busy.
+- Resolution (launcher): the lines the picture is drawn at, 450 to 1080; it always fills the screen. By quality means 720,
+  or 540 on Very low. Show the frame rate puts the frames a second and the battery's temperature at the top of the
+  screen.
 - Weapon spread (launcher): the spread of your own weapons, 25-100 % of the game's (100 = unchanged), in
   games the phone hosts; bots keep theirs, and other servers are not affected. LMGs and sniper rifles
   spread most while a move key is held (the RUN lock too), so stand, crouch or lie down to shoot them.
 - Singleplayer lists each map at 16/32/64 when the map has bot navigation data. The original Kubra Dam,
   Wake Island 2007, Operation Blue Pearl, Iron Gator and Leviathan shipped without it; some community
   versions add it.
-- Touch controls that follow what you are doing (only what works right now is shown; MORE holds every
-  other key):
+- <a id="touch-controls"></a>Touch controls that follow what you are doing (only what works right now is shown; MORE
+  holds every other key):
   - on foot: a floating move stick (push it all the way for sprint), drag the right side to look, FIRE
     (slide it to aim while firing), AIM, JUMP, CROUCH (hold or swipe down for prone), and WPN for the left
     thumb (tap = previous weapon, hold = a fan of your weapon slots); RELOAD, ENTER and PICKUP appear
@@ -191,7 +235,15 @@ Press Back twice to leave a match. Details: [docs/project-reality.md](docs/proje
     up to fly forward, sideways to bank) and a released stick levels it so it hovers; the left stick's
     up/down sets the climb rate and centred holds the height; sideways turns it, harder the further you
     push. Past 60 degrees of lean the right stick turns it directly until it is nearly level. With tilt
-    mode off the right stick turns the helicopter like a mouse and the left stick presses the collective;
+    mode off the right stick turns the helicopter like a mouse and the left stick presses the collective.
+    HOVER (H on a keyboard, a click of the left stick on a gamepad) switches between the two in flight;
+  - LOOK in jets and helicopters is held, or a switch (launcher); the middle mouse button works it too, and
+    as a switch B on a gamepad;
+  - gyroscope aiming (launcher, off by default): turning and tilting the phone aims, on foot and in turrets: always,
+    only while zoomed or only while firing. At 100 % the view turns as far as the phone; the up and down speed is set
+    apart and can be inverted;
+  - tanks, gunner seats, jeeps and boats aim with the stick or by dragging (launcher), with a drag speed of their own.
+    A turret turns at its own pace: a fast swipe is carried out over a moment, and stops when the finger rests;
   - locks: lift the left thumb in the ring above the stick to keep running (RUN), driving (CRUISE) or
     full throttle (THR); tap the tag to unlock (not with pedals);
   - pedals (launcher checkboxes for tanks, cars and boats, for jets and for helicopters; EDIT HUD can turn them
@@ -240,7 +292,7 @@ Press Back twice to leave a match. Details: [docs/project-reality.md](docs/proje
   The launcher sets look speed (and while zoomed), the AIM button (toggle, hold, toggle + peek), turret
   and flight stick speed, vehicle aiming (stick or drag), the WPN tap, the exit hold, the shortest key
   press, button size and visibility, the crouch toggle, re-zoom, auto-reload, the forward lock, the left
-  FIRE, hints, the flight stick direction, vibration, helicopter tilt mode and the lean at full stick,
+  FIRE (in vehicles, and on foot), whether sliding on FIRE and AIM turns the view, hints, the flight stick direction, vibration, helicopter tilt mode and the lean at full stick,
   pedals for land vehicles and boats, jets and helicopters, and a reset of the EDIT HUD changes.
 - Gamepad, mouse and keyboard: a mouse and a keyboard work as on a PC (mouse look in game, clicks in menus).
   A gamepad is turned into BF2's keys and mouse by situation: left stick move (click: sprint toggle), right
@@ -283,6 +335,7 @@ Press Back twice to leave a match. Details: [docs/project-reality.md](docs/proje
   120 need a screen that fast and run hotter; Off draws as many frames as the phone can, the hottest choice.
   The game asks Android for the screen rate that fits the limit; some phones keep games at 60 Hz anyway (the
   log's `[android] device:` line shows the rate asked for and the screen's modes).
+- Resolution (launcher): fewer lines are the quickest way to help the graphics chip; 540 or 450 suit phones that get hot.
 - Graphics: Very low is the lightest (textures at an eighth, the game's lowest settings, a shorter view, 540
   drawn lines); Medium is the default; High needs a lot of memory on big maps.
 - Bots: each bot costs CPU time (their decisions and route finding). 15-30 bots suit most phones; up to 254
@@ -292,7 +345,9 @@ Press Back twice to leave a match. Details: [docs/project-reality.md](docs/proje
   core busy.
 - The log's `[GLES] [perf]` line, every 10 seconds: frames a second, the longest frame, the processor time of a frame
   (`cpu`) and what was drawn. `cpu` near the frame time means the processor is the limit (fewer bots help); well below
-  it, the graphics chip is (Very low helps).
+  it, the graphics chip is (Very low or fewer lines help).
+- The port draws with OpenGL ES 3. A Vulkan version is not planned: many of these phones have only Vulkan 1.1, and the
+  engine's own Vulkan path needs features and texture formats they lack.
 
 ## Reporting a bug
 
@@ -434,6 +489,17 @@ tools/build_linux_pr.sh       # Project Reality
 ```
 
 The PC build scripts use podman and the engine's own `tools/linux/Containerfile`.
+
+## Thanks
+
+- [kr4uzi](https://github.com/kr4uzi/OpenBF2) and contributors for OpenBF2.
+- [Ryan1490](https://github.com/Ryan1490/OpenBF2) for the crash and bot fixes taken over from their fork, with
+  those of AndreasLauvhjell and cassius23 in it.
+- [odayX2004](https://github.com/odayX2004/open-bf2-android): shaders without the alpha test, the sun's glare behind
+  walls, the resolution choice and the frame rate display.
+- [khimic1010-pixel](https://github.com/khimic1010-pixel/open-bf2-android-gyroscope-normal-buttons): turrets that stop
+  with the finger, the gyroscope while firing and its separate up and down speed, buttons that do not turn the view.
+- Everyone who opened an issue.
 
 ## Licences
 
