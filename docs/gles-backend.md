@@ -618,3 +618,14 @@ more than its share.
       a stopped move finds the mod there again. The test ends a move at every step and goes on; a real move of AIX2 was killed
       three times. The extra space is one piece (32 MB).
       Maps that only the older copy of a mod has stay when the mod is added again.
+- [x] A picture less than 800 wide ended the game at its start (2026-12-29, from a crash log; checked on a PC with the engine's
+      own functions, not yet on a phone): "Unknown DynamicOption value 800x600". BF2 offers only sizes at least 800 wide, and a
+      phone reports none of its own, so with 250 or 360 lines the list was empty; so it was on 4:3 and 16:10 tablets with
+      Ultra low and on 4:3 ones with Very low. The size the launcher asks for is now offered at any width (`VideoOptions.cpp`).
+- [x] Closing the game was a crash on some phones (2026-12-29, from crash logs; not yet tried on a phone): exit() ran the system
+      libraries' destructors while Android's threads still drew (libhwui: "pthread_mutex_lock called on a destroyed mutex").
+      It was called when the app was closed, and by SDL when Play came after Quit, in the process Quit had left. The game now
+      closes its screen and ends its process without exit() in both cases, as after a fatal message (`bf2AndroidQuit`).
+- [x] The touch controls went invisible in the Auto setting (2026-12-29, perhaps issue 15; not yet tried on a phone): the
+      volume buttons counted as a keyboard, and a gamepad's sticks at rest as its use. Now only keys of an alphabetic keyboard
+      and moved sticks count, and the log says what hid the controls ("[touch] controls hidden by").

@@ -24,6 +24,8 @@ import java.io.File;
 public class GameActivity extends SDLActivity {
     /** Working directory = the game folder; the engine's output goes to the log file (crash backtraces too). */
     private static native boolean nativeSetGameDir(String dir, String log);
+    /** Ends this process at once (AndroidJni.cpp). */
+    private static native void nativeLeave();
     /** 1 while the game holds the mouse (playing), 0 in menus. */
     private static native int nativeInGame();
     /** The player control map: 0 on foot, 1 land vehicle, 2 jet, 3 helicopter, 4 boat. */
@@ -284,8 +286,12 @@ public class GameActivity extends SDLActivity {
         return out.isEmpty() ? null : out;
     }
 
+    /** This process has run the game: the engine starts once in a process. */
+    private static boolean started;
+
     @Override
     protected void onCreate(Bundle saved) {
+        if (started) nativeLeave();
         File files = getFilesDir();
         choosePlayed(SetupActivity.gameDir(this));
         try {
@@ -334,6 +340,7 @@ public class GameActivity extends SDLActivity {
         }
         super.onCreate(saved);
         if (mBrokenLibraries || mLayout == null) return;
+        started = true;
         nativeSetGameDir(SetupActivity.gameDir(this).getAbsolutePath(),
                 new File(getExternalFilesDir(null), "openbf2.log").getAbsolutePath());
         String screen = pickRefreshRate(Graphics.fpsCap(SetupActivity.gameDir(this)));
@@ -446,7 +453,10 @@ public class GameActivity extends SDLActivity {
             return true;
         }
         if (pad != null && event.getDevice() != null && !event.getDevice().isVirtual()) {
-            pad.peripheralUsed();
+            // the phone's own buttons (volume, a fingerprint reader) are key devices too: only a keyboard's keys
+            // hide the touch controls
+            if (!event.isSystem() && event.getDevice().getKeyboardType() == android.view.InputDevice.KEYBOARD_TYPE_ALPHABETIC)
+                pad.peripheralUsed("key " + event.getKeyCode(), event.getDevice());
             // H is free in BF2's controls: a helicopter pilot's HOVER on a keyboard
             if (nativeReady && event.getKeyCode() == KeyEvent.KEYCODE_H && pad.hoverKey(event)) return true;
         }
@@ -525,7 +535,7 @@ public class GameActivity extends SDLActivity {
                             && pad.lookButton(action == android.view.MotionEvent.ACTION_BUTTON_PRESS)) return true;
                     onNativeMouse(event.getButtonState(), action == android.view.MotionEvent.ACTION_BUTTON_PRESS
                             ? android.view.MotionEvent.ACTION_DOWN : android.view.MotionEvent.ACTION_UP, 0, 0, true);
-                    if (pad != null) pad.peripheralUsed();
+                    if (pad != null) pad.peripheralUsed("a mouse button", event.getDevice());
                     return true;
                 }
                 return super.onCapturedPointerEvent(event);
@@ -541,7 +551,8 @@ public class GameActivity extends SDLActivity {
                 && event.getActionMasked() == android.view.MotionEvent.ACTION_MOVE) {
             return pad.gamepadMotion(event);
         }
-        if (pad != null && event.isFromSource(android.view.InputDevice.SOURCE_MOUSE)) pad.peripheralUsed();
+        if (pad != null && event.isFromSource(android.view.InputDevice.SOURCE_MOUSE))
+            pad.peripheralUsed("a mouse", event.getDevice());
         return super.dispatchGenericMotionEvent(event);
     }
 

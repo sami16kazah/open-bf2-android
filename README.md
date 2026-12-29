@@ -31,6 +31,16 @@ without crashing, including the whole-map 64-player layers of community packs. T
   original map files are added (see [Online play](#online-play-openspy-bf2hub)).
 - Other mods added with the launcher's Add mods (Desert Conflict Xtended, Alpha Project, AIX 2.0).
 
+New in [v2026.12.29.4](https://github.com/sami16kazah/open-bf2-android/releases/tag/v2026.12.29.4), fixes for the version before
+it, checked on a PC but not on a phone yet:
+
+- **250 and 360 lines no longer stop the game at its start** ("Unknown DynamicOption value 800x600"). The same happened with
+  Ultra low on tablets and foldables, and with Very low on some of them. Reported by
+  [cokcokcoin](https://github.com/sami16kazah/open-bf2-android/issues/14) and a crash log.
+- **Closing or quitting the game is no longer a crash** on some phones, where Play could need a second try after Quit.
+- **The volume buttons and a gamepad's idle noise no longer make the touch buttons invisible.** This may be what
+  [imawardi595-crypto](https://github.com/sami16kazah/open-bf2-android/issues/15) sees. If not: launcher, Touch controls, Shown.
+
 New in [v2026.12.29.3](https://github.com/sami16kazah/open-bf2-android/releases/tag/v2026.12.29.3), less work for the phone's
 processor. Played on a Galaxy A25; reports from very old phones are welcome:
 

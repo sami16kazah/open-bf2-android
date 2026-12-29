@@ -68,14 +68,10 @@ void crashReports()
 
 } // namespace
 
-// The engine's end after a fatal message (BF2Log::displayErrorWindow). The message and where it came from go to the
-// log's end like a crash; the screen closes, so that Android does not start the game again, and the launcher is
-// back. No exit(): its destructors crashed under Android's own threads.
-[[noreturn]] void bf2AndroidFatal(const char* text)
+// The game's end, from its own thread: the screen closes, so that Android does not start the game again, and the
+// launcher is back. No exit(): its destructors crashed under Android's own threads.
+[[noreturn]] void bf2AndroidQuit(int status)
 {
-    dprintf(2, "\n[crash] error: %s\n", bf2FatalLine(text ? text : "").c_str());
-    Frames f{0};
-    _Unwind_Backtrace(frame, &f);
     if (JNIEnv* env = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv()))
         if (jobject activity = static_cast<jobject>(SDL_GetAndroidActivity())) {
             // from the game's thread, as SDL does when the game's main function returns
@@ -83,10 +79,28 @@ void crashReports()
             if (jmethodID finish = env->GetMethodID(type, "finish", "()V")) env->CallVoidMethod(activity, finish);
             if (env->ExceptionCheck()) env->ExceptionClear();
         }
-    _exit(1);
+    fflush(nullptr);
+    _exit(status);
+}
+
+// The engine's end after a fatal message (BF2Log::displayErrorWindow). The message and where it came from go to the
+// log's end like a crash.
+[[noreturn]] void bf2AndroidFatal(const char* text)
+{
+    dprintf(2, "\n[crash] error: %s\n", bf2FatalLine(text ? text : "").c_str());
+    Frames f{0};
+    _Unwind_Backtrace(frame, &f);
+    bf2AndroidQuit(1);
 }
 
 extern "C" {
+
+// A second start in a process that already ran the game (GameActivity.onCreate): it ends here, as SDL would end it, but
+// without exit(), and Android starts the screen again in a new one.
+JNIEXPORT void JNICALL Java_io_github_sami16kazah_openbf2_GameActivity_nativeLeave(JNIEnv*, jclass)
+{
+    _exit(0);
+}
 
 // The working directory becomes the game folder (the engine reads mods/, python/, Settings/ relative to
 // it) and the log file opens.

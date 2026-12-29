@@ -1673,7 +1673,7 @@ public class FpsPad extends View {
         if (editor != null) return editor.touch(e);      // every touch, even a mouse's or with the controls hidden
         // a mouse is the game's own mouse (SDL), and it hides the controls in the automatic setting
         if (e.getToolType(0) == MotionEvent.TOOL_TYPE_MOUSE || e.isFromSource(InputDevice.SOURCE_MOUSE)) {
-            peripheralUsed();
+            peripheralUsed("a mouse on the screen", e.getDevice());
             return false;
         }
         if (settings.touchMode == TouchSettings.TOUCH_HIDDEN) return false;   // SDL turns touches into clicks
@@ -2207,7 +2207,7 @@ public class FpsPad extends View {
         if (down) {
             now = SystemClock.uptimeMillis();
             setLook(!lookLatch);
-            peripheralUsed();
+            peripheralUsed("a mouse button", null);
             service();
             invalidate();
         }
@@ -3124,13 +3124,18 @@ public class FpsPad extends View {
                 || (settings.touchMode == TouchSettings.TOUCH_AUTO && peripheralAt != 0);
     }
 
-    /** A gamepad, mouse or keyboard was used. */
-    void peripheralUsed() {
+    /** A gamepad, mouse or keyboard was used. The log says by what the controls were hidden, the first few times: a
+     *  device by its numbers, as its name can hold its owner's. */
+    void peripheralUsed(String by, InputDevice device) {
         if (peripheralAt == 0 && settings.touchMode == TouchSettings.TOUCH_AUTO) {
             peripheralAt = SystemClock.uptimeMillis();
             invalidate();
+            if (++peripheralHides <= 8) GameActivity.log("[touch] controls hidden by " + by + (device == null ? "" : String.format(
+                    java.util.Locale.ROOT, ", device %04x:%04x, sources %x", device.getVendorId(), device.getProductId(), device.getSources())));
         }
     }
+
+    private int peripheralHides;
 
     private static boolean padDeflected(float x, float y) {
         return Math.abs(x) > PAD_DEAD || Math.abs(y) > PAD_DEAD;
@@ -3176,7 +3181,6 @@ public class FpsPad extends View {
     boolean gamepadMotion(MotionEvent e) {
         if (editor != null) return true;                 // swallowed while EDIT HUD is open
         now = SystemClock.uptimeMillis();
-        peripheralUsed();
         padLX = e.getAxisValue(MotionEvent.AXIS_X);
         padLY = e.getAxisValue(MotionEvent.AXIS_Y);
         float rx = e.getAxisValue(MotionEvent.AXIS_Z), ry = e.getAxisValue(MotionEvent.AXIS_RZ);
@@ -3193,6 +3197,9 @@ public class FpsPad extends View {
         padHat(hx > 0.5f, KeyEvent.KEYCODE_DPAD_RIGHT);
         padHat(hy < -0.5f, KeyEvent.KEYCODE_DPAD_UP);
         padHat(hy > 0.5f, KeyEvent.KEYCODE_DPAD_DOWN);
+        // a stick at rest sends its noise too: that does not hide the touch controls
+        if (padDeflected(padLX, padLY) || padDeflected(padRX, padRY) || padLtDown || padRtDown
+                || padHatL || padHatR || padHatU || padHatD) peripheralUsed("a gamepad's sticks", e.getDevice());
         padLeftStick();
         service();
         invalidate();
@@ -3229,7 +3236,7 @@ public class FpsPad extends View {
         if (action != KeyEvent.ACTION_DOWN && action != KeyEvent.ACTION_UP) return true;
         if (action == KeyEvent.ACTION_DOWN && e.getRepeatCount() > 0) return true;
         now = SystemClock.uptimeMillis();
-        peripheralUsed();
+        peripheralUsed("gamepad key " + e.getKeyCode(), e.getDevice());
         padButton(e.getKeyCode(), action == KeyEvent.ACTION_DOWN);
         service();
         invalidate();

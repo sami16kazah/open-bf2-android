@@ -5639,7 +5639,7 @@ index 3173ad9f..3bf2ba12 100644
          if (activeName != "")
              maps->setActive(maps->getControlMap(activeName));                        // PE +1C, then +2C
 diff --git a/Code/BF2/Game/Main/BF2.cpp b/Code/BF2/Game/Main/BF2.cpp
-index e0a89056..343c874e 100644
+index e0a89056..737745b6 100644
 --- a/Code/BF2/Game/Main/BF2.cpp
 +++ b/Code/BF2/Game/Main/BF2.cpp
 @@ -12,6 +12,7 @@
@@ -5650,7 +5650,30 @@ index e0a89056..343c874e 100644
  #include "CommandLineJoin.h"                         // [CHOSEN] the argv join of the console entries
  
  // [UNRESOLVED] memory_update_modules takes const char*, but this call omits it.
-@@ -806,7 +807,10 @@ static int bf2MessageHandler(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPar
+@@ -53,6 +54,12 @@ namespace memory { void memory_update_modules(const char*) { } }
+ // [CHOSEN, not recovered] macOS client: the Cocoa host stands in for the Win32 message pump and
+ // entry chain (docs/macos-s2-4.md). The headers mirror the Win32 client list above.
+ #  include <cstdlib>                                 // exit(0) on a posted quit
++#  if defined(__ANDROID__)
++// [CHOSEN, not recovered] Android port (android/jni/AndroidJni.cpp): closes the game's screen and ends the process
++// without exit(), which runs the system libraries' static destructors while Android's own threads still draw
++// ("pthread_mutex_lock called on a destroyed mutex" in libhwui, reported as a crash of the game).
++[[noreturn]] void bf2AndroidQuit(int status);
++#  endif
+ #  include "../../IO/Input/Input.h"                  // IInputManager::setHasFocus
+ #  include "../Utility/Vars.h"                       // Vars::enableProfiling around the main loop
+ #  include "BF2Window.h"                             // the game window at BF2Engine+0x10
+@@ -259,6 +266,9 @@ void BF2::handleInGameWinMessages()
+     if (host::ClientHost::instance().pumpEvents())
+     {
+         restoreDesktopSettings();
++#if defined(__ANDROID__)
++        bf2AndroidQuit(0);
++#endif
+         exit(0);                                    // no engine shutdown, as on Win32
+     }
+ 
+@@ -806,7 +816,10 @@ static int bf2MessageHandler(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPar
              return 0;
          if (settings->boolGet("GSDedicated", false))
              return 0;
@@ -5662,7 +5685,7 @@ index e0a89056..343c874e 100644
          if (!menuLogic || (menuLogic->getConsole() && menuLogic->getConsole()->getConsoleActive()))
              return 0;                               // an open console owns the keys
          if (!GetAsyncKeyState(VK_CONTROL) || (GetAsyncKeyState(VK_CONTROL) && GetAsyncKeyState(VK_MENU)))
-@@ -1017,6 +1021,11 @@ int main(int argc, char** argv)
+@@ -1017,6 +1030,11 @@ int main(int argc, char** argv)
  // [TEMP] [CHOSEN, not recovered] [RETIRE-WHEN: macos-startup-stable] Coordinator diagnostic:
  // with BF2_EXIT_TRACE set, print the stack of whoever calls exit(). lldb cannot attach through
  // the sandbox-exec run harness. Registered first, so it runs last, still inside exit().
@@ -5674,6 +5697,17 @@ index e0a89056..343c874e 100644
  static void bf2NativeExitTrace()
  {
      void* frames[64];
+@@ -1055,6 +1073,10 @@ int main(int argc, const char** argv)
+         std::cerr << "fatal error: argument parsing failed" << std::endl;
+     if (dice::hfe::g_system)
+         delete dice::hfe::g_system;
++#if defined(__ANDROID__)
++    // Quit in the menu. SDL would keep the process, and the next Play would start in it: SDL ends it then with exit().
++    bf2AndroidQuit(result);
++#endif
+     return result;
+ }
+ 
 diff --git a/Code/BF2/Game/Main/BF2Engine.cpp b/Code/BF2/Game/Main/BF2Engine.cpp
 index 2dfdc7c5..4075d0d2 100644
 --- a/Code/BF2/Game/Main/BF2Engine.cpp
@@ -11859,7 +11893,7 @@ index b45970b7..c51f94a6 100644
          }
      }
 diff --git a/Code/BF2/RendDX9/VideoOptions.cpp b/Code/BF2/RendDX9/VideoOptions.cpp
-index 9e7a3155..ae488194 100644
+index 9e7a3155..b0b711e8 100644
 --- a/Code/BF2/RendDX9/VideoOptions.cpp
 +++ b/Code/BF2/RendDX9/VideoOptions.cpp
 @@ -405,6 +405,7 @@ namespace {
@@ -11909,7 +11943,23 @@ index 9e7a3155..ae488194 100644
      }
      // Retail stores the decals-enabled byte at DecalManager +0x2A6; the native layout moves it.
      if (decals)
-@@ -1164,7 +1181,8 @@ videoOptions_getDynamicOption(void* self RD9_THUNK_EDX, int index)
+@@ -828,7 +845,14 @@ void buildResolutionList(VideoOptions* vo)
+         const unsigned int* last  = first + rec->depthFormats.size();
+         const unsigned int* hit   = std::find(first, last, requiredFmt);
+ 
+-        if (hit != baseDepthEnd && rec->bpp == 32 && rec->width >= 800)
++        bool wide = rec->width >= 800;
++#if defined(BF2_GFX_GLES)
++        // [CHOSEN, not recovered] Android port: the size the launcher asked for (+szx/+szy) is offered at any
++        // width. A phone reports no modes of its own, so it is the only entry; with 250 or 360 lines, or on a
++        // 4:3 screen, it is less than 800 wide, the list stayed empty and "800x600" below ended the game.
++        wide = wide || (rec->width == b->modeWidth && rec->height == b->modeHeight);
++#endif
++        if (hit != baseDepthEnd && rec->bpp == 32 && wide)
+         {
+             char buf[32];
+             _snprintf(buf, sizeof(buf), "%ix%i@%iHz",
+@@ -1164,7 +1188,8 @@ videoOptions_getDynamicOption(void* self RD9_THUNK_EDX, int index)
  void RD9_THUNK videoOptions_setViewDistanceScale(void* self RD9_THUNK_EDX, float value)
  {
      float v = value;
@@ -11919,7 +11969,7 @@ index 9e7a3155..ae488194 100644
      else if (v > 1.0f) v = 1.0f;
      static_cast<VideoOptions*>(self)->dynFloat = v;
  }
-@@ -1961,6 +1979,11 @@ void videoOptionsInitialize(void* base)
+@@ -1961,6 +1986,11 @@ void videoOptionsInitialize(void* base)
      vo->windowSizeX    = readIntSetting("GSWindowSizeX",   0);
      vo->windowSizeY    = readIntSetting("GSWindowSizeY",   0);
      vo->skipMipLevels  = readIntSetting("GSSkipMipLevels", -1);
