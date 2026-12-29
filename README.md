@@ -207,7 +207,7 @@ Tried so far, on the PC version of the port unless noted:
 | Project Reality: BF2 1.9 | plays, with bots in co-op (see [Project Reality](#project-reality)) |
 | Desert Conflict Xtended 0.22b | plays; bots on 12 of its 38 maps |
 | Alpha Project 0.2 | plays, with bots on all 13 maps |
-| AIX 2.0 | added from its two installers (`AIX_2.0_CORE_MOD.exe`, then `AIX_2.0_CORE_MAPS.exe`) and plays on a phone (Urban Jungle and Wake Twilight tried, with 60 bots); all 24 maps come with bots |
+| AIX 2.0 | added from its two installers (`AIX_2.0_CORE_MOD.exe`, then `AIX_2.0_CORE_MAPS.exe`) and plays on a phone (Urban Jungle tried, with 60 bots); all 24 maps come with bots |
 | 64-player singleplayer map packs | play, with bots on the whole map |
 
 Other mods may work: please report how it went in an [issue](https://github.com/sami16kazah/open-bf2-android/issues).
