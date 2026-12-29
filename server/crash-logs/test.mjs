@@ -128,6 +128,9 @@ if (process.argv[2] === 'serve') {
   check('which error', errorOf(A).what === 'signal 11: libaidll.so+0x1f9058 < libbf2_client_pr.so+0x10bd51c < libbf2_client_pr.so+0x1409530');
   check('the same in another game', errorOf(crash(['0x1f9058', '0x10bd51c', '0x1409530', '0x99'], { memory: '0x77', map: 'b' })).what === errorOf(A).what);
   check('a crash in the driver names it', errorOf(crash(['0x1', '0x2'], { lib: 'libGLES_mali.so' })).what === 'signal 11 in libGLES_mali.so: libbf2_client_pr.so+0x2');
+  const other = errorOf(report({ log: '[android] game folder x: ok\n[android] build OpenBF2142 20261229-1510 0522e97, Android 17, X\n[crash] signal 11 (x), fault address 0x8\n'
+    + '  #00 pc 0x1 libmain.so+0x11 \n  #01 pc 0x3 [vdso]+0x848 x\n  #02 pc 0x4 libmain.so+0x99 _ZN4\n  #03 pc 0x4 libpython3.14.so+0x7 \n' }));
+  check('the Battlefield 2142 port', other.what === 'signal 11: libmain.so+0x99 < libpython3.14.so+0x7' && other.build === 'OpenBF2142 20261229-1510 0522e97');
   check('no place: how it ended and the mod', errorOf(report({ ended: 'low memory (lmk), memory 5000 MB PSS' })).what === 'low memory, mod bf2043'
     && errorOf(report({ ended: 'killed by signal 9, memory 1 MB' })).what === 'killed by signal 9, mod bf2043');
   // the engine's own message, with the crash of another thread behind it (up to v2026.12.28.6) or without

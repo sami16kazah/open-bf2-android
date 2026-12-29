@@ -5,6 +5,9 @@ After a crash the app can send the game's log by itself, if the player agreed. T
 Workers KV. It only takes logs in; nobody can read one through its address. The app's side is `CrashLog.java` (takes private
 words out, packs, sends) and `CrashSender.java` (finds the crash, asks the player).
 
+The Battlefield 2142 port (open-bf2142-adnroid) sends its logs here too, in the same format; its builds are named
+"OpenBF2142 <date> <commit>".
+
 ## What it accepts
 
 Every upload is unpacked and checked before anything is kept: at most 300 KB packed and 1 MB unpacked, only plain text (no

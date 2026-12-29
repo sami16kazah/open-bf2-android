@@ -9,8 +9,9 @@ export const LIMITS = {
   days: 30,             // how long an error and its senders' marks are remembered after they came in
 };
 
-/** The app's own libraries: where the first of them stand in a crash tells one error from another. */
-const OURS = /^(libbf2_client(_pr)?|libaidll|libdice_py(27)?|libSDL3|libopenal)\.so$/;
+/** The apps' own libraries (the second row: the Battlefield 2142 port's): where the first of them stand in a crash tells one error from another. */
+const OURS = new RegExp('^(libbf2_client(_pr)?|libaidll|libdice_py(27)?|libSDL3|libopenal'
+  + '|libmain|libpython3\\.14|libbf2142import)\\.so$');
 
 /**
  * The engine's own fatal message (BF2Log.cpp), on one line with its place in the source, or null. The game ends right
