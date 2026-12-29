@@ -29,7 +29,17 @@ without crashing, including the whole-map 64-player layers of community packs. T
 - LAN between two phones, and between a phone and a PC both ways (see [LAN games](#lan-games)).
 - Internet play through OpenSpy: logging in, the server list, and joining public servers once the
   original map files are added (see [Online play](#online-play-openspy-bf2hub)).
-- Other mods added with the launcher's Add mods (Desert Conflict Xtended, Alpha Project).
+- Other mods added with the launcher's Add mods (Desert Conflict Xtended, Alpha Project, AIX 2.0).
+
+New in [v2026.12.29.2](https://github.com/sami16kazah/open-bf2-android/releases/tag/v2026.12.29.2), for the launcher's Add mods.
+AIX 2.0 was added from its two installers on a Galaxy A25 and starts there:
+
+- **Installers such as AIX 2.0's can be added directly.** They stopped with "invalid block type". The app unpacks them itself, and
+  adds a second file with only maps to its mod. Reported by
+  [imawardi595-crypto](https://github.com/sami16kazah/open-bf2-android/issues/15).
+- **Move or Copy for a mod's folder.** Move needs the mod's space only once, and goes on if it was stopped.
+- After adding a .zip or an installer, the launcher asks whether to delete that file.
+- Adding a mod again keeps the maps that only the older copy had.
 
 New in [v2026.12.29](https://github.com/sami16kazah/open-bf2-android/releases/tag/v2026.12.29): fixes for the first crash logs
 the app sent, checked on a PC but not in a match yet. Thanks to everyone who pressed Send:
@@ -176,7 +186,7 @@ Press Back twice to leave a match. Details: [docs/project-reality.md](docs/proje
 
 ## Mods
 
-The launcher's Add mods adds a mod from a folder, a .zip or a self-extracting .exe (see [In the app](#in-the-app)).
+The launcher's Add mods adds a mod from a folder, a .zip or an installer .exe (see [In the app](#in-the-app)).
 Tried so far, on the PC version of the port unless noted:
 
 | Mod | State |
@@ -185,6 +195,7 @@ Tried so far, on the PC version of the port unless noted:
 | Project Reality: BF2 1.9 | plays, with bots in co-op (see [Project Reality](#project-reality)) |
 | Desert Conflict Xtended 0.22b | plays; bots on 12 of its 38 maps |
 | Alpha Project 0.2 | plays, with bots on all 13 maps |
+| AIX 2.0 | added from its two installers (`AIX_2.0_CORE_MOD.exe`, then `AIX_2.0_CORE_MAPS.exe`) and starts on a phone; all 24 maps come with bots |
 | 64-player singleplayer map packs | play, with bots on the whole map |
 
 Other mods may work: please report how it went in an [issue](https://github.com/sami16kazah/open-bf2-android/issues).
@@ -223,21 +234,26 @@ How it works: [docs/bot-navigation.md](docs/bot-navigation.md).
   gets its bot layers. Maps can also be copied from a PC over USB straight into
   Android/data/io.github.sami16kazah.openbf2/files/game/mods/bf2/Levels (Android keeps the phone's own
   file apps out of Android/data): the launcher sets up the new or replaced ones at its next start.
-- Add mods (launcher): adds any mod to the game folder's mods/, then lists it in the launcher's mod
-  choice. Pick either a folder (a mod's own folder, a folder holding several mods, or an installer
-  unpacked on a PC) or a file: a mod's .zip, or a self-extracting .exe that is a zip inside (WinZip and
-  7-Zip zip installers, such as Desert Conflict Xtended's dconxfull_0.22b.exe). A mod is a folder with a
-  mod.desc. Folders a mod loads files from (the `mods/<name>/` lines in its ClientArchives.con and
-  ServerArchives.con, e.g. Desert Conflict's dcon for dconx) are added with it when the picked folder or
-  file has them; the launcher names any that are missing. A mod replaces an older copy only once its new
-  copy is complete; Battlefield 2 and Special Forces are never replaced, and Windows programs (.exe, .dll)
-  are left out. A .zip or .exe that is cut short (an interrupted copy) is refused and nothing is added:
-  copy it to the phone again. An installer that has to run on Windows (most NSIS or Inno Setup installers) cannot be
-  read on the phone: install it on a PC, or unpack it there without running it (Inno Setup:
-  `innoextract setup.exe`, e.g. Alpha Project 0.2), and add the mod's folder or a .zip of it. A .zip or .exe
-  needs free space for the unpacked mod (about 1.2 GB for Desert Conflict Xtended). Mods can also be copied
-  from a PC over USB into Android/data/io.github.sami16kazah.openbf2/files/game/mods; check the copy is
-  complete before using it (a cut-short copy loses the files copied last).
+- Add mods (launcher): adds any mod to the game folder's mods/, then lists it in the launcher's mod choice. Pick
+  either a folder (a mod's own folder, a folder holding several mods, or an installer unpacked on a PC) or a
+  file: a mod's .zip, a self-extracting .exe that is a zip inside (WinZip and 7-Zip zip installers, such as
+  Desert Conflict Xtended's dconxfull_0.22b.exe), or an NSIS installer (such as AIX_2.0_CORE_MOD.exe). The app
+  unpacks an installer itself and never runs it. A mod is a folder with a mod.desc. Folders a mod loads files
+  from (the `mods/<name>/` lines in its ClientArchives.con and ServerArchives.con, e.g. Desert Conflict's dcon
+  for dconx) are added with it when the picked folder or file has them; the launcher names any that are missing.
+  A mod replaces an older copy only once its new copy is complete, and maps that only the older copy had stay;
+  Battlefield 2 and Special Forces are never replaced, and Windows programs (.exe, .dll) are left out. For a
+  folder the launcher asks: **Move** needs the mod's space only once, since each file is deleted from your
+  folder as soon as it is safely in the app (keep a copy on your PC); **Copy** needs it twice. A move that was
+  stopped goes on when you choose the same folder again, and the mod is listed only once all of it is there. A
+  .zip or .exe that is cut short (an interrupted copy) is refused and nothing is added: copy it to the phone
+  again. A .zip or installer with only more files for a mod, such as AIX's maps, adds them to that mod; add the
+  mod itself first. Other installers (Inno Setup, or NSIS packed with bzip2) cannot be read on the phone:
+  install it on a PC, or unpack it there without running it (Inno Setup: `innoextract setup.exe`, e.g. Alpha
+  Project 0.2), and add the mod's folder or a .zip of it. A .zip or .exe needs free space for the unpacked mod
+  (about 1.2 GB for Desert Conflict Xtended); when it is added, the launcher asks whether to delete the file.
+  Mods can also be copied from a PC over USB into Android/data/io.github.sami16kazah.openbf2/files/game/mods;
+  check the copy is complete before using it (a cut-short copy loses the files copied last).
 - Mod repairs when Play is tapped: a mod without its own bot scripts gets Battlefield 2's (see below), and a
   Python folder inside one of the mod's Python packages that lacks its __init__.py gets an empty one (Alpha
   Project 0.2 ships game/gamemodes without it, so none of its game modes loaded and every map stopped with
@@ -517,7 +533,8 @@ your own copy of Project Reality: BF2 1.9. The port reads the game data from you
 - `android/`: the app. The launcher (`SetupActivity.java`) imports the game data, adds maps and mods, and
   holds the bot, graphics, touch and online settings. `MapSizes.java` makes the bot layers for every map
   size, `Graphics.java` holds the graphics presets and the frame rate limit, `GameFolder.java` adds
-  Battlefield 2, `SourceFolder.java` moves or copies a picked folder, `ModImport.java` adds mods,
+  Battlefield 2, `SourceFolder.java` moves or copies a picked folder, `ModImport.java` adds mods
+  (`NsisInstaller.java` unpacks NSIS installers),
   `Online.java` and `OnlineMaps.java` set up internet play, `PrImport.java`, `PrFolder.java` and
   `PrMatch.java` add Project Reality and start its matches, `LanGames.java` finds its matches on the
   Wi-Fi, and `FpsPad.java` is the touch and gamepad controls. `jni/` holds the native glue and `compat/` small build shims.

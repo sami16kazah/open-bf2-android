@@ -38,7 +38,7 @@ import java.util.List;
 public class SetupActivity extends Activity {
     private static final int PICK_FOLDER = 1;
     private static final int PICK_MAPS = 2, PICK_MOD_FOLDER = 3, PICK_MOD_FILE = 4, PICK_ONLINE_MAPS = 5, PICK_PR = 6;
-    private static final String MODS_LABEL = "Add mods (a mod's folder, a folder of mods, or a mod's .zip / self-extracting .exe)";
+    private static final String MODS_LABEL = "Add mods (a mod's folder, a folder of mods, or a mod's .zip / installer .exe)";
     private static final String MAPS_LABEL = "Add maps (a folder of map folders, e.g. a 64-player singleplayer pack)";
     /** What OpenBF2 reads from an installation: folders, then single files (optional ones may be missing). */
     private TextView status;
@@ -578,21 +578,8 @@ public class SetupActivity extends Activity {
         maps.setOnClickListener(v -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), PICK_MAPS));
         root.addView(maps);
         Button modsAdd = new Button(this);
-        modsAdd.setText(MODS_LABEL);
-        modsAdd.setOnClickListener(v -> new android.app.AlertDialog.Builder(this)
-                .setTitle("Add mods from")
-                .setItems(new String[] {"A folder (a mod, a folder of mods, an unpacked installer)",
-                        "A .zip or a self-extracting .exe"}, (d, which) -> {
-                    if (which == 0) {
-                        startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), PICK_MOD_FOLDER);
-                    } else {
-                        Intent pickFile = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-                        pickFile.addCategory(Intent.CATEGORY_OPENABLE);
-                        pickFile.setType("*/*");
-                        startActivityForResult(pickFile, PICK_MOD_FILE);
-                    }
-                })
-                .show());
+        modsAdd.setText(modsLabel());
+        modsAdd.setOnClickListener(v -> askMods());
         root.addView(modsAdd);
         modsButton = modsAdd;
         prButton = new Button(this);
@@ -833,41 +820,188 @@ public class SetupActivity extends Activity {
         }).start();
     }
 
-    /** Adds the mods of a picked folder or archive (ModImport), gives their maps their bot layers, and opens
-     *  the launcher again so the new mods are in its list. */
+    private void askMods() {
+        final String unfinished = String.join(", ", ModImport.unfinished(game));
+        List<String> ways = new ArrayList<>(java.util.Arrays.asList("A folder (a mod, a folder of mods, an unpacked installer)",
+                "A .zip or an installer .exe"));
+        if (!unfinished.isEmpty()) ways.add("Give up moving " + unfinished + " (deletes what was moved so far)");
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("Add mods from")
+                .setItems(ways.toArray(new String[0]), (d, which) -> {
+                    if (which == 0) {
+                        startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), PICK_MOD_FOLDER);
+                    } else if (which == 1) {
+                        Intent pickFile = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                        pickFile.addCategory(Intent.CATEGORY_OPENABLE);
+                        pickFile.setType("*/*");
+                        startActivityForResult(pickFile, PICK_MOD_FILE);
+                    } else {
+                        giveUpMods(unfinished);
+                    }
+                })
+                .show();
+    }
+
+    private void giveUpMods(String names) {
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("Delete what was moved of " + names + "?")
+                .setMessage("These files are only in the app any more: the folder you chose no longer has them. "
+                        + "To add the mod later, copy it to the phone again.")
+                .setPositiveButton("Delete", (d, which) -> {
+                    setLauncherEnabled(false);
+                    modsButton.setText("Deleting...");
+                    new Thread(() -> {
+                        ModImport.giveUp(game);
+                        runOnUiThread(() -> {
+                            modsButton.setText(modsLabel());
+                            setLauncherEnabled(true);
+                        });
+                    }).start();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private interface ModJob { void run(ModImport mods) throws Exception; }
+
+    private String modsLabel() {
+        List<String> unfinished = ModImport.unfinished(game);
+        return unfinished.isEmpty() ? MODS_LABEL
+                : "Add mods: moving " + String.join(", ", unfinished) + " was stopped. Tap and choose its folder again to go on";
+    }
+
+    /** Adds the mods of a picked folder or archive (ModImport). For a folder the player chooses between Move and Copy. */
     private void addMods(Uri picked, boolean archive) {
         final Button button = modsButton;
         setLauncherEnabled(false);
         button.setText("Looking for mods...");
+        final ModImport imp = new ModImport(getContentResolver(), game, msg -> runOnUiThread(() -> button.setText(msg)));
+        if (archive) {
+            runMods(imp, picked, mods -> mods.fromArchive(picked, displayName(picked)));
+            return;
+        }
         new Thread(() -> {
-            ModImport imp = new ModImport(getContentResolver(), game, msg -> runOnUiThread(() -> button.setText(msg)));
-            String result;
+            String problem = null;
             try {
-                if (archive) imp.fromArchive(picked, displayName(picked));
-                else imp.fromFolder(picked);
-                if (!imp.added.isEmpty()) {
-                    try {
-                        MapSizes.apply(game, msg -> runOnUiThread(() -> button.setText(msg.replace('\n', ' '))));
-                    } catch (Exception e) {
-                        // the mods are in place; the next launcher start makes the bot layers
-                    }
-                }
-                result = imp.summary();
+                imp.look(SourceFolder.picked(getContentResolver(), picked));
+                if (imp.nothing()) problem = imp.summary();
             } catch (Exception e) {
-                result = "Stopped: " + e.getMessage() + (imp.added.isEmpty() ? "" : " (added " + String.join(", ", imp.added) + ")");
+                problem = "Stopped: " + (e.getMessage() == null ? e.toString() : e.getMessage());
+            }
+            final String text = problem;
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                if (text == null) {
+                    chooseMods(imp);
+                    return;
+                }
+                button.setText(text + " Tap to try again.");
+                setLauncherEnabled(true);
+            });
+        }).start();
+    }
+
+    private void chooseMods(ModImport imp) {
+        final Runnable cancelled = () -> {
+            setLauncherEnabled(true);
+            modsButton.setText(modsLabel());
+        };
+        if (!imp.begun()) {
+            int maps = imp.maps();
+            moveOrCopy("Add " + imp.names(), PrImport.gb(imp.size()) + (maps == 0 ? "" : maps == 1 ? ", 1 map" : ", " + maps + " maps"),
+                    move -> runMods(imp, null, mods -> mods.take(move)), cancelled);
+            return;
+        }
+        final android.app.AlertDialog dialog = new android.app.AlertDialog.Builder(this)
+                .setTitle("Go on moving " + imp.names() + "?")
+                .setMessage("This move was stopped before. What was moved so far is in the app and no longer in the folder. "
+                        + "Still to move: " + PrImport.gb(imp.size()) + ".")
+                .setPositiveButton("Go on", (d, which) -> runMods(imp, null, mods -> mods.take(true)))
+                .setNegativeButton("Cancel", (d, which) -> d.cancel())
+                .setOnCancelListener(d -> cancelled.run())
+                .create();
+        dialog.setCanceledOnTouchOutside(false);
+        dialog.show();
+    }
+
+    /** Runs the import, gives the mods' maps their bot layers, and opens the launcher again so the new mods are in its
+     *  list. file: the .zip or installer it is from, which the player can then delete; null for a folder. */
+    private void runMods(ModImport imp, Uri file, ModJob job) {
+        final Button button = modsButton;
+        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        new Thread(() -> {
+            String result;
+            long size = -1;
+            try {
+                job.run(imp);
+                result = imp.summary();
+                if (file != null && !imp.added.isEmpty()) size = deletable(file);
+            } catch (Exception e) {
+                result = "Stopped: " + (e.getMessage() == null ? e.toString() : e.getMessage())
+                        + (imp.added.isEmpty() ? "" : " (added " + String.join(", ", imp.added) + ")") + "."
+                        + (ModImport.unfinished(game).isEmpty() ? "" : " What was moved is safe in the app: choose the same folder "
+                        + "again to go on.");
+            }
+            if (!imp.added.isEmpty()) {
+                try {
+                    MapSizes.apply(game, msg -> runOnUiThread(() -> button.setText(msg.replace('\n', ' '))));
+                } catch (Exception e) {
+                    // the mods are in place; the next launcher start makes the bot layers
+                }
             }
             final String text = result;
             final boolean reopen = !imp.added.isEmpty();
+            final long bytes = size;
             runOnUiThread(() -> {
+                getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                if (isFinishing() || isDestroyed()) return;
                 if (reopen) {
-                    Toast.makeText(this, text + " Choose it above Play.", Toast.LENGTH_LONG).show();
-                    recreate();                                   // the mod list shows the new mods
+                    modsAdded(text, bytes < 0 ? null : file, bytes);
                 } else {
                     button.setText(text + " Tap to try again.");
                     setLauncherEnabled(true);
                 }
             });
         }).start();
+    }
+
+    /** The result, to be read in full (Android cuts a toast after two lines), and the offer to delete the added file. */
+    private void modsAdded(String text, Uri file, long bytes) {
+        android.app.AlertDialog.Builder b = new android.app.AlertDialog.Builder(this).setTitle("Add mods");
+        text += "\n\nChoose the mod above Play.";
+        if (file == null) {
+            b.setMessage(text).setPositiveButton("OK", null);
+        } else {
+            final String name = displayName(file);
+            b.setMessage(text + "\n\n" + name + (bytes == 0 ? "" : " (" + PrImport.gb(bytes) + ")") + " is still on the phone. The game "
+                            + "does not need it any more. Delete it? This cannot be undone.")
+                    .setPositiveButton("Delete the file", (d, which) -> {
+                        boolean gone;
+                        try {
+                            gone = DocumentsContract.deleteDocument(getContentResolver(), file);
+                        } catch (Exception e) {
+                            gone = false;
+                        }
+                        Toast.makeText(this, gone ? name + " is deleted." : "Android does not let the app delete it. Use the phone's "
+                                + "file app.", Toast.LENGTH_LONG).show();
+                    })
+                    .setNegativeButton("Keep it", null);
+        }
+        android.app.AlertDialog dialog = b.setOnDismissListener(d -> recreate()).create();      // the mod list shows the new mods
+        dialog.setCanceledOnTouchOutside(false);
+        dialog.show();
+    }
+
+    /** The size of a picked file that Android lets the app delete (0: unknown), or -1. */
+    private long deletable(Uri file) {
+        if (!DocumentsContract.isDocumentUri(this, file)) return -1;
+        String[] columns = {DocumentsContract.Document.COLUMN_FLAGS, DocumentsContract.Document.COLUMN_SIZE};
+        try (Cursor c = getContentResolver().query(file, columns, null, null, null)) {
+            if (c != null && c.moveToFirst() && (c.getInt(0) & DocumentsContract.Document.FLAG_SUPPORTS_DELETE) != 0)
+                return c.isNull(1) ? 0 : Math.max(0, c.getLong(1));
+        } catch (Exception ignored) {
+        }
+        return -1;
     }
 
     // ---- Project Reality: BF2, unpacked from its own Windows installer (PrImport) ---------------------------

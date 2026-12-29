@@ -587,3 +587,16 @@ Measured with a sampling profiler on the PC build (Project Reality, Gaza, 48 bot
       (`GameLogic.cpp`). A fatal message called exit(), whose destructors crashed under Android's own threads, so logs ended
       with an unrelated crash: bf2AndroidFatal writes the message as the log's end, closes the screen and ends the process.
       The launcher checks the game's archives before a match (`GameFiles.java`: missing, much too small or cut short).
+- [x] Add mods reads NSIS installers (2026-12-29, issue 15; checked on a PC and with AIX 2.0 on a Galaxy A25). AIX 2.0's .exe is one; the importer took the
+      first zip inside it, one of the mod's own archives, for the whole mod ("invalid block type"). `NsisInstaller.java` reads
+      the installer's steps (set the folder, extract a file) and unpacks its files without running it: deflate and LZMA, solid
+      or file by file, NSIS 2, its Unicode kind and NSIS 3, with the installer's checksum. `NsisInflate.java` is there because
+      NSIS 2 leaves the length's complement out of stored blocks. All 425 files of AIX2 and its maps equal 7-Zip's. Folders in mods/ whose
+      mod.desc comes without a ClientArchives.con (AIX's statistics web server) are left out. Archives with only more files for
+      a mod that is there add them to it. Tests: tools/test_mod_import.sh.
+- [x] Add mods moves a folder as well as copying it (2026-12-29; checked on a PC). `ModImport.java` takes the files with
+      `SourceFolder.java`, as the game's own import does, into .moving-mods in the game folder; the mod goes to mods/ when all of
+      it is there. The folders it needs go first and its mod.desc leaves the picked folder last, after the mod is in place, so
+      a stopped move finds the mod there again. The test ends a move at every step and goes on; a real move of AIX2 was killed
+      three times. The extra space is one piece (32 MB).
+      Maps that only the older copy of a mod has stay when the mod is added again.
