@@ -2636,7 +2636,7 @@ index 00000000..c009a862
 +
 +#endif // AI_AIDLL_AI_MAIN_AIGUARDLOG_H
 diff --git a/Code/BF2/AI/AIDLL/AI/Main/AIMain.cpp b/Code/BF2/AI/AIDLL/AI/Main/AIMain.cpp
-index 62594c74..8ef4e4f3 100644
+index 62594c74..bf964254 100644
 --- a/Code/BF2/AI/AIDLL/AI/Main/AIMain.cpp
 +++ b/Code/BF2/AI/AIDLL/AI/Main/AIMain.cpp
 @@ -1,6 +1,7 @@
@@ -2719,6 +2719,18 @@ index 62594c74..8ef4e4f3 100644
      const double deadline = timer->getUpdateTime() + budget;
  
      if (!m_pendingBots.empty())
+@@ -688,6 +719,11 @@ std::string AIMain::init(int)
+ 
+     m_initialised = true;
+ 
++    // [CHOSEN, not recovered] port: two sides, whatever the mod's scripts said. With none the strategic AI below has no
++    // object and the first step crashes; m_sai has no room for a third.
++    if (static_cast<IAISettings*>(CommonSingletonServer::m_iaiSettings)->getNSides() != 2)
++        static_cast<IAISettingsModifier*>(CommonSingletonServer::m_iaiSettingsModifier)->setNSides(2);
++
+     // two self-installing singletons - see the block in AIMain.h. Both pointers are dropped.
+     checkPointer(new BFInformationEnvironment());
+     checkPointer(new AIRenderUtil());
 diff --git a/Code/BF2/AI/AIDLL/AI/Main/AIPathfinding.cpp b/Code/BF2/AI/AIDLL/AI/Main/AIPathfinding.cpp
 index 1daf04d8..0378589a 100644
 --- a/Code/BF2/AI/AIDLL/AI/Main/AIPathfinding.cpp
@@ -4458,7 +4470,7 @@ index bbf70997..a6911f75 100644
      // copied TO locals first, and in the order the ELF copies them: the +0x18 vector into the
      // higher slot, the +0x0C vector into the lower, then the lower is argument 1.
 diff --git a/Code/BF2/Game/GameLogic/GameLogic.cpp b/Code/BF2/Game/GameLogic/GameLogic.cpp
-index ecc8820c..a68d97b3 100644
+index ecc8820c..d2bdaf10 100644
 --- a/Code/BF2/Game/GameLogic/GameLogic.cpp
 +++ b/Code/BF2/Game/GameLogic/GameLogic.cpp
 @@ -2,6 +2,9 @@
@@ -4471,10 +4483,63 @@ index ecc8820c..a68d97b3 100644
  #include "GameLogic.h"
  #include "../Main/Game.h"        // isDedicated - loadCallback's client/server split
  #if !DEDICATED
-@@ -444,6 +447,64 @@ bool runScriptArg1(const std::string& file, const std::string& arg1)
+@@ -41,6 +44,8 @@
+ #include "../Objects/Game/DropVehicle.h"         // ECGameLogic/22 controller attachment
+ #include "../Common/ClientVoteManager.h"   // ~GameLogic's getInstance / release
+ #include "../../AI/AIInterface/AIInstance.h"   // cross-port IAI vtable view
++#include "../../AI/AIDLL/AI/Main/AISettingsInterfaces.h"   // port: runBotSettings reads what the mod's script set
++#include "../../AI/AIDLL/AI/Main/BFPathfindingCourier.h"   // port: the same, its path maps
+ #include "../../IO/Input/PlayerInput.h"   // getIsSprintRequested takes one BY value
+ #include "../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"   // the weapon slots
+ #include "../Objects/IObject.h"                       // handleMessage / getTemplate / getParent
+@@ -444,6 +449,108 @@ bool runScriptArg1(const std::string& file, const std::string& arg1)
      return io::mainConsole->run(file, arg1, none, none, none, none, none, none, none, out);
  }
  
++// [CHOSEN, not recovered] port: a bot script of the played mod, and Battlefield 2's own when the mod has none. Retail
++// goes on without it, and the bots' first step crashes when it was AIDefault.ai.
++bool runBotScript(const std::string& name)
++{
++    if (runScript("AI/" + name))
++        return true;
++    const bool base = runScript("/mods/bf2/AI/" + name);
++    std::fprintf(stderr, "[AI] this mod has no AI/%s: %s\n", name.c_str(),
++                 base ? "Battlefield 2's is used" : "Battlefield 2's was not found either");
++    return base;
++}
++
++// [CHOSEN, not recovered] port: AIDefault.ai says how many sides the bots have and which path maps they walk on; both start
++// at none. A mod's file that is empty, cut short or left a line out crashed the game at the bots' first step (a report from a
++// phone, mod "zcf"). What it did not set comes from Battlefield 2.
++void runBotSettings()
++{
++    runBotScript("AIDefault.ai");
++    ai::IAISettings* const bots =
++        static_cast<ai::IAISettings*>(classManager->getSimpleSingleton(std::string("IAISettings")));
++    ai::IAISettingsModifier* const change =
++        static_cast<ai::IAISettingsModifier*>(classManager->getSimpleSingleton(std::string("IAISettingsModifier")));
++    ai::IAIPathfindingCourier* const paths =
++        static_cast<ai::IAIPathfindingCourier*>(classManager->getSimpleSingleton(std::string("IAIPathfindingCourier")));
++    if (!bots || !change || !paths)
++        return;
++    if (bots->getNSides() == 0 && paths->getNumberOfVehicles() == 0)
++    {
++        std::fprintf(stderr, "[AI] this mod's AI/AIDefault.ai set nothing up: Battlefield 2's is used\n");
++        runScript(std::string("/mods/bf2/AI/AIDefault.ai"));
++    }
++    if (paths->getNumberOfVehicles() == 0)
++    {
++        std::fprintf(stderr, "[AI] this mod's AI/AIDefault.ai made no path maps: AIPathfinding.ai is run\n");
++        runBotScript("AIPathfinding.ai");
++    }
++    if (bots->getNSides() != 2)
++    {
++        std::fprintf(stderr, "[AI] this mod's AI/AIDefault.ai set %d sides: there are 2\n", bots->getNSides());
++        change->setNSides(2);
++    }
++    std::fprintf(stderr, "[AI] settings: %d bots, %d path maps\n", bots->getMaxNBots(), paths->getNumberOfVehicles());
++}
++
 +// [CHOSEN, not recovered] port: the layer size load() below picks from the mounted level archive (the same
 +// search: the largest when maxPlayers reaches it, else the first at least maxPlayers); 0 for none.
 +int portLayerSize(const std::string& levelPath, const std::string& gameMode, int maxPlayers)
@@ -4536,7 +4601,7 @@ index ecc8820c..a68d97b3 100644
  } // namespace
  
  // Loads level content with explicit abort checkpoints. After loading, players sorted by score
-@@ -511,7 +572,7 @@ bool GameLogic::load(const std::string& levelPath)
+@@ -511,7 +618,7 @@ bool GameLogic::load(const std::string& levelPath)
      // Client runtime also mounts client.zip. Store the level path without its trailing slash.
      m_levelPath = levelPath.substr(0, levelPath.size() - 1);
      io::fileManager->permitMountArchives(true);
@@ -4545,7 +4610,7 @@ index ecc8820c..a68d97b3 100644
      {
          const std::string none;
          std::string out;
-@@ -547,6 +608,27 @@ bool GameLogic::load(const std::string& levelPath)
+@@ -547,6 +654,27 @@ bool GameLogic::load(const std::string& levelPath)
      int chosenSize = maxPlayers;                               // v212's initial value
      if (found.empty())
      {
@@ -4573,7 +4638,7 @@ index ecc8820c..a68d97b3 100644
          // Severity 6 - fatal through the debug callback on this build, exactly as a level with no
          // gameplay objects should be.
          Debug(DEBUGTYPE_6, "Game/GameLogic/GameLogic.cpp", 1147)
-@@ -569,6 +651,21 @@ bool GameLogic::load(const std::string& levelPath)
+@@ -569,6 +697,21 @@ bool GameLogic::load(const std::string& levelPath)
          }
      }
      game->setCurrentMapSize(chosenSize);                       // +0x104
@@ -4595,7 +4660,19 @@ index ecc8820c..a68d97b3 100644
      settings->stringSet(std::string("GLGameLevelPath"), levelPath);
  
      // stats, sun, and the first scripted phase (0x80CEC4A-0x80CEE12)
-@@ -614,11 +711,19 @@ bool GameLogic::load(const std::string& levelPath)
+@@ -583,9 +726,9 @@ bool GameLogic::load(const std::string& levelPath)
+     //      phase (the dominator analysis's "third path", now placed exactly).
+     if (ai::g_aiInstance && ai::aiInstance()->isBotsGame())
+     {
+-        runScript(std::string("AI/AIDefault.ai"));
++        runBotSettings();
+         ai::aiInstance()->setFlag14(true);                     // settings-from-menu, literal true
+-        runScript(std::string("AI/AIBehaviours.ai"));
++        runBotScript("AIBehaviours.ai");
+     }
+ 
+     // the object sweep and the material settings (0x80CEF28-0x80CF1B0)
+@@ -614,11 +757,19 @@ bool GameLogic::load(const std::string& levelPath)
              // This script belongs to the mounted level archive and requires the level prefix;
              // a bare AI/AI.ai would resolve against the mod root.
              runScript(levelPath + std::string("AI/AI.ai"));
@@ -4612,13 +4689,13 @@ index ecc8820c..a68d97b3 100644
 +            }
 +            else
 +            {
-+                runScript(std::string("AI/AIDefaultStrategies.ai"));
++                runBotScript("AIDefaultStrategies.ai");
 +                runScript(std::string("AI/AIDefaultStrategiesAdd.ai"));
 +            }
          }
          if (m_byte1B0)
              return false;
-@@ -3216,6 +3321,22 @@ bool GameLogic::killPlayer(world::IPlayer* player, bool a4, bool a5)
+@@ -3216,6 +3367,22 @@ bool GameLogic::killPlayer(world::IPlayer* player, bool a4, bool a5)
          if (!postLoopVehicle || postLoopVehicle == player->getFreeCamera())    // vt +0xA8
              break;
          game->exitVehicle(player, false, a4);                                  // IGame +0xA8
@@ -7655,6 +7732,51 @@ index 51467bb0..f72280fe 100644
      m_lastRebuildPosition = statics.cameraPosition;
      rebuildPatches(false, viewDistance);
  
+diff --git a/Code/BF2/GeomMisc/MenuRend/Video.cpp b/Code/BF2/GeomMisc/MenuRend/Video.cpp
+index d2a3dedd..5b385b16 100644
+--- a/Code/BF2/GeomMisc/MenuRend/Video.cpp
++++ b/Code/BF2/GeomMisc/MenuRend/Video.cpp
+@@ -371,6 +371,7 @@ private:
+     VideoTarget* m_target;            // shipped +0x38
+     unsigned char m_byte3C;           // shipped +0x3C
+     bool         m_paused;            // shipped +0x3D
++    bool         m_stillShown = false;   // port: the one picture of a movie without a second is in the target
+ };
+ 
+ #if BF2_VIDEO_BINK
+@@ -560,11 +561,15 @@ bool Video::open(const char* path)
+ void Video::doFrame()
+ {
+ #if BF2_VIDEO_BINK
+-    if (m_paused || ::renddx9abi::BinkWait(m_hbink))
++    // [CHOSEN, not recovered] port: the menu background of many mods is a movie of one picture, up to 1920x1280. It loops, so
++    // the picture was decoded and copied again on every step: a tenth of a second each on older phones, for a menu at
++    // 9 frames a second. Once is enough; a new target (onDeviceReset) gets it again.
++    if (m_paused || m_stillShown || ::renddx9abi::BinkWait(m_hbink))
+         return;
+     ::renddx9abi::BinkDoFrame(m_hbink);
+     m_target->copyFrame(m_hbink);
+     ::renddx9abi::BinkNextFrame(m_hbink);
++    m_stillShown = m_hbink->Frames == 1;
+ #endif
+ }
+ 
+@@ -624,6 +629,7 @@ void Video::onDeviceLost()
+ void Video::onDeviceReset()
+ {
+     m_paused = false;
++    m_stillShown = false;
+ #if BF2_VIDEO_BINK
+     if (m_hbink)
+         ::renddx9abi::BinkPause(m_hbink, 0);
+@@ -637,6 +643,7 @@ void Video::onDeviceReset()
+ // [CHOSEN] version clears both fields.
+ void Video::close()
+ {
++    m_stillShown = false;
+     if (m_target) { m_target->release(); m_target = 0; }
+ #if BF2_VIDEO_BINK
+     if (m_hbink)  { ::renddx9abi::BinkClose(m_hbink); m_hbink = 0; }
 diff --git a/Code/BF2/IO/Console/Console.cpp b/Code/BF2/IO/Console/Console.cpp
 index 4a9a4639..2c5e6b44 100644
 --- a/Code/BF2/IO/Console/Console.cpp

@@ -31,6 +31,14 @@ without crashing, including the whole-map 64-player layers of community packs. T
   original map files are added (see [Online play](#online-play-openspy-bf2hub)).
 - Other mods added with the launcher's Add mods (Desert Conflict Xtended, Alpha Project, AIX 2.0).
 
+New in [v2026.12.29.6](https://github.com/sami16kazah/open-bf2-android/releases/tag/v2026.12.29.6), two fixes for mods from crash
+logs, checked on a PC. Reports from phones are welcome:
+
+- **Mods with incomplete bot settings no longer end the game when the bots start.** What the mod's `AI/AIDefault.ai` leaves out
+  comes from Battlefield 2, and the log says what it was.
+- **Smoother menus in mods whose menu background is one large picture** (such as CMR): it was unpacked again at every frame, and
+  the menu ran at 8 to 13 frames a second on two phones.
+
 New in [v2026.12.29.5](https://github.com/sami16kazah/open-bf2-android/releases/tag/v2026.12.29.5), a fix from a crash log,
 checked on a PC but not on a phone yet:
 
@@ -282,6 +290,9 @@ How it works: [docs/bot-navigation.md](docs/bot-navigation.md).
   (about 1.2 GB for Desert Conflict Xtended); when it is added, the launcher asks whether to delete the file.
   Mods can also be copied from a PC over USB into Android/data/io.github.sami16kazah.openbf2/files/game/mods;
   check the copy is complete before using it (a cut-short copy loses the files copied last).
+- Bot settings a mod leaves out come from Battlefield 2 while the map loads: a mod whose `AI/AIDefault.ai` is empty or
+  incomplete no longer closes the game at the bots' first step. The log says what was missing.
+- Menu backgrounds of one large picture (many mods have them) are unpacked once instead of at every frame.
 - Mod repairs when Play is tapped: a mod without its own bot scripts gets Battlefield 2's (see below), and a
   Python folder inside one of the mod's Python packages that lacks its __init__.py gets an empty one (Alpha
   Project 0.2 ships game/gamemodes without it, so none of its game modes loaded and every map stopped with

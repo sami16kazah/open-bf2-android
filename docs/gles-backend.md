@@ -635,3 +635,14 @@ more than its share.
       Hind's gunner, the forklift's gunner and a civilian car's front passenger. With bots in the game a player could not take
       them. Now the bots treat him as a soldier, as on a ladder or under a parachute (`PlayerControlObject::enter`,
       `AIPlayer::getCurrentVehicle`). Bots do not use these seats themselves.
+- [x] Bot settings a mod leaves out (2026-12-29, from a crash log, mod "zcf" on Wake Island 2007; checked with tools/test_bot_scripts.sh,
+      not yet with the mod itself or on a phone): the game ended at the bots' first step in `AIMain::action`. Its strategic AI has one object
+      per side, and the number of sides starts at 0 until AI/AIDefault.ai sets it, so there was none. The launcher copies
+      Battlefield 2's scripts only into a mod that has no AIDefault.ai; this one has a file that did not set it (which line it lacks
+      the log does not say). `runBotSettings` in `GameLogic.cpp` now runs Battlefield 2's file when the mod's is missing or set nothing
+      up, AIPathfinding.ai when there are no path maps, and sets two sides; AIBehaviours.ai and AIDefaultStrategies.ai also come from Battlefield 2
+      when missing. Each case leaves an "[AI] this mod's ..." line, and every bot game "[AI] settings: 99 bots, 2 path maps".
+      `AIMain::init` sets two sides once more, in case a level's script changed it.
+- [x] Menu backgrounds of one picture (2026-12-29, from crash logs; checked with tools/test_still_movie.sh, not yet on a phone): the menu ran at 8-9 frames
+      a second with "zcf" (menu.bik: 1920x1280, 1 frame) on a Redmi Note 8 Pro and at 13 with "CMR" (1920x977, 1 frame). A menu movie
+      loops, so its only picture was decoded and copied at every step. `Video::doFrame` does it once, and again after a device reset.
