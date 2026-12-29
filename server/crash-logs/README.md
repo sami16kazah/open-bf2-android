@@ -15,8 +15,8 @@ that looks like a log. Nothing ever runs or opens it: it stays text.
 
 ## New errors only
 
-`errors.js` works out which error a report shows, from the report itself: the build and the first places in the app's libraries
-where it crashed, or how the game ended and the mod. A Durable Object with a small database counts them (`LIMITS`):
+`errors.js` works out which error a report shows, from the report itself: the build and the engine's own fatal
+message, or the first places in the app's libraries where it crashed, or how the game ended and the mod. A Durable Object with a small database counts them (`LIMITS`):
 
 - The app sends an error once per phone, and at most 5 reports a day.
 - From one sender the inbox takes each error once, and at most 5 different errors a day.

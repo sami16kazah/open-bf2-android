@@ -86,7 +86,9 @@ final class CrashSender {
         asked = true;       // once per launcher start
         new AlertDialog.Builder(a)
                 .setTitle("The last game ended with an error. Send its log?")
-                .setMessage("The log shows the developer what went wrong, so it can be fixed.\n\n" + WHAT
+                .setMessage((CrashLog.fatal(run.text) == null ? "" : "The game stopped with this message: "
+                        + CrashLog.fatal(run.text) + "\n\n")
+                        + "The log shows the developer what went wrong, so it can be fixed.\n\n" + WHAT
                         + "\n\nYou can change your answer in the launcher.")
                 .setPositiveButton("Always send", (d, which) -> {
                     choose(a, ALWAYS);

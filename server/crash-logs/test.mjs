@@ -130,6 +130,17 @@ if (process.argv[2] === 'serve') {
   check('a crash in the driver names it', errorOf(crash(['0x1', '0x2'], { lib: 'libGLES_mali.so' })).what === 'signal 11 in libGLES_mali.so: libbf2_client_pr.so+0x2');
   check('no place: how it ended and the mod', errorOf(report({ ended: 'low memory (lmk), memory 5000 MB PSS' })).what === 'low memory, mod bf2043'
     && errorOf(report({ ended: 'killed by signal 9, memory 1 MB' })).what === 'killed by signal 9, mod bf2043');
+  // the engine's own message, with the crash of another thread behind it (up to v2026.12.28.6) or without
+  const said = (text, file, line, behind) => report({ log: `[android] game folder x\n[android] build b, x\nFATAL ERROR: Debug assertion failed!\n\nVersion: 1.5\nModule: M\n`
+    + `File: ${file}\nLine: ${line}\n\nText: ${text}\n\nCurrent confile:\n\n${behind}` });
+  const second = '\n[crash] signal 6 (Aborted), fault address 0x1\n  #00 pc 0x1 libbf2_client.so+0x1c1c440 \n  #01 pc 0x2 [vdso]+0x84c x\n  #02 pc 0x3 libminikin.so+0x110050 \n';
+  const rpg = said(' subgeom 1 lod 2 not available. Object=bf4_rpg7v2 lodcount=2', 'Game/SingleFireComp.cpp', 149, second);
+  check('a fatal message', errorOf(rpg).what === 'error: subgeom 1 lod 2 not available. Object=bf4_rpg7v2 lodcount=2 (SingleFireComp.cpp:149)');
+  check('the same without the second crash', errorOf(said(' subgeom 1 lod 2 not available. Object=bf4_rpg7v2 lodcount=2', 'Game/SingleFireComp.cpp', 149,
+    '\n[crash] error: subgeom 1\n  #00 pc 0x9 libbf2_client.so+0x77 \n')).what === errorOf(rpg).what);
+  check('another message is another error', errorOf(said('Failed to create dx texture. HRESULT 0x8876086C', 'C:\\dice\\TextureManager.cpp', 535, second)).what
+    === 'error: Failed to create dx texture. HRESULT 0x8876086C (TextureManager.cpp:535)');
+  check('addresses of one run do not count', errorOf(said('bad object 0x7849b7b260', 'a.cpp', 1, second)).what === errorOf(said('bad object 0x7849b7b999', 'a.cpp', 1, second)).what);
   check('a Java error', errorOf(report({ log: '[android] game folder x\n[crash] Java, thread main: java.lang.IllegalStateException: 7\n\tat android.view.View.a(View.java:1)\n\tat io.github.x.Pad.show(Pad.java:88)\n' })).what
     === 'Java java.lang.IllegalStateException at io.github.x.Pad.show(Pad.java:88)');
   check('one home is one sender', connection('2001:db8:1:2:aaaa::1') === connection('2001:DB8:1:2:bbbb:0:0:9') && connection('2001:db8::1') === '2001:db8:0:0'

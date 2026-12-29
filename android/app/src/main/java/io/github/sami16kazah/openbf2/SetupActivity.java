@@ -85,7 +85,7 @@ public class SetupActivity extends Activity {
                 byte[] tail = new byte[(int) (f.length() - from)];
                 f.readFully(tail);
                 for (String line : new String(tail, java.nio.charset.StandardCharsets.UTF_8).split("\n"))
-                    if (line.startsWith("[crash] signal")) found = line.trim();
+                    if (line.startsWith("[crash] signal") || line.startsWith("[crash] error")) found = line.trim();
                     else if (line.startsWith("[join] network join") && line.trim().endsWith("-> 2"))
                         found = "the server did not take the password";
                     else if (line.startsWith("[join] network join") && !line.contains("(connected)"))
@@ -536,7 +536,10 @@ public class SetupActivity extends Activity {
                 if (intros.isChecked()) new FileOutputStream(introMark).close(); else introMark.delete();
             } catch (Exception ignored) {
             }
-            if (PrImport.MOD_NAME.equals(GameActivity.mod(game))) prMenu(); else startGame();
+            String chosen = GameActivity.mod(game);
+            checkFiles(play, chosen, () -> {
+                if (PrImport.MOD_NAME.equals(chosen)) prMenu(); else startGame();
+            });
         });
         root.addView(play);
         // a crash or a stop for low memory in the last game, under the build line, with the log to attach
@@ -629,6 +632,43 @@ public class SetupActivity extends Activity {
         scroll.setBackgroundColor(Color.rgb(20, 24, 20));
         scroll.addView(root);
         setContentView(scroll);
+    }
+
+    /**
+     * Before a game: tells the player about archives a copy left incomplete (GameFiles), which end the game with an
+     * error that says nothing about them. Playing anyway is possible, and the same files are not named again.
+     */
+    private void checkFiles(Button play, String mod, Runnable start) {
+        play.setEnabled(false);
+        new Thread(() -> {
+            java.util.List<String> found = new java.util.ArrayList<>();
+            try {
+                found = GameFiles.problems(game, mod);
+            } catch (Exception ignored) {
+            }
+            final String text = android.text.TextUtils.join("\n", found);
+            final int count = found.size();
+            final String few = android.text.TextUtils.join("\n", found.subList(0, Math.min(8, count)));
+            runOnUiThread(() -> {
+                play.setEnabled(true);
+                if (isFinishing() || isDestroyed()) return;
+                android.content.SharedPreferences known = getSharedPreferences("game-files", MODE_PRIVATE);
+                if (count == 0 || text.equals(known.getString("known", ""))) {
+                    start.run();
+                    return;
+                }
+                new android.app.AlertDialog.Builder(this)
+                        .setTitle("Some game files look incomplete")
+                        .setMessage(few + (count > 8 ? "\nand " + (count - 8) + " more" : "") + "\n\nThe game or a map may stop "
+                                + "with an error. Copy these files from your Battlefield 2 or mod folder again.")
+                        .setPositiveButton("Play anyway", (d, which) -> {
+                            known.edit().putString("known", text).apply();
+                            start.run();
+                        })
+                        .setNegativeButton("Back", null)
+                        .show();
+            });
+        }, "game files").start();
     }
 
     private interface IntSink { void set(int value); }

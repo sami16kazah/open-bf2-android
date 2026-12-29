@@ -87,6 +87,26 @@ public final class CrashLogTest {
         same("a Java error", "b | java.lang.IllegalStateException io.github.sami16kazah.openbf2.FpsPad.show(FpsPad.java:88)",
                 CrashLog.errorOf("[android] build b, x\n[crash] Java, thread main: java.lang.IllegalStateException: 7\n\tat android.view.View.a(View.java:1)\n\tat io.github.sami16kazah.openbf2.FpsPad.show(FpsPad.java:88)\n", "Java crash", "bf2"));
 
+        // the engine's own fatal message says what went wrong, not the crash of an unrelated thread behind it
+        String said = "[android] build b, x\n%s\nFATAL ERROR: Debug assertion failed!\n\nVersion: 1.5\nModule: M\nFile: %s\nLine: %s\n\nText: %s\n\nCurrent confile:\n\n%s";
+        String second = "FORTIFY: pthread_mutex_lock called on a destroyed mutex (0x7849b7b260)\n\n[crash] signal 6 (Aborted), fault address 0x1\n"
+                + "  #00 pc 0x1 libbf2_client.so+0x1c1c440 \n  #01 pc 0x2 [vdso]+0x84c __kernel_rt_sigreturn\n  #02 pc 0x3 libminikin.so+0x110050 \n";
+        String rpg = " subgeom 1 lod 2 not available. Object=bf4_rpg7v2 lodcount=2";
+        String gun = CrashLog.errorOf(String.format(said, "map a", "Game/Objects/SingleFireComp.cpp", "149", rpg, second), "killed by signal 6: x", "BF2043");
+        same("a fatal message", "b | error: subgeom 1 lod 2 not available. Object=bf4_rpg7v2 lodcount=2 (SingleFireComp.cpp:149)", gun);
+        same("the same without the second crash", gun, CrashLog.errorOf(String.format(said, "map b", "Game/Objects/SingleFireComp.cpp", "149", rpg,
+                "[crash] error: subgeom 1\n  #00 pc 0x9 libbf2_client.so+0x77 \n"), "quit with error 1", "BF2043"));
+        check("two messages are two errors", !gun.equals(CrashLog.errorOf(String.format(said, "map a", "C:\\dice\\TextureManager.cpp", "535",
+                "Failed to create dx texture. HRESULT 0x8876086C", second), "killed by signal 6: x", "BF2043")));
+        same("a Windows path", "Failed to create dx texture. HRESULT 0x8876086C (TextureManager.cpp:535)",
+                CrashLog.fatal(String.format(said, "", "C:\\dice\\TextureManager.cpp", "535", "Failed to create dx texture. HRESULT 0x8876086C", second)));
+        same("a script's message names its error", "init_module failed: stderr: Traceback (most recent call last): ... SyntaxError: \"bad\" (PythonHost.cpp:281)",
+                CrashLog.fatal(String.format(said, "", "Game/Python/PythonHost.cpp", "281", "init_module failed: stderr: Traceback (most recent call last):\n"
+                        + "stderr:   File \"players.py\", line 1\nstderr: SyntaxError: \"bad\"", second)));
+        check("no fatal message", CrashLog.fatal("[android] build b, x\n[crash] signal 11\n") == null);
+        same("the crash line of a fatal message", "[crash] error: no files (GameLogic.cpp:1147)",
+                CrashLog.crashLine(Files.write(File.createTempFile("crashlog", ".log").toPath(), "x\n[crash] error: no files (GameLogic.cpp:1147)\n  #00 pc 0x1 a.so+0x1\n".getBytes(StandardCharsets.UTF_8)).toFile()));
+
         Random random = new Random(5);
         StringBuilder noise = new StringBuilder("the start\n");
         while (noise.length() < 600_000) noise.append((char) (33 + random.nextInt(90)));

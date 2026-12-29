@@ -576,3 +576,14 @@ Measured with a sampling profiler on the PC build (Project Reality, Gaza, 48 bot
       codec is ever found again: every file with a coding line other than utf-8 or iso-8859-1 ended in "no codec search
       functions registered". `import encodings` right after sys.path is set registers them. Checked with the game's
       libdice_py and pylib-2.3.4.zip: iso-8859-15, cp1252 and windows-1251 fail before and load after.
+- [x] The first crash logs players' phones sent (2026-12-29; checked on a PC without the game, not in a match). Five causes:
+      A weapon whose model lacks the lod that shows it fired (BF2 2043's bf4_rpg7v2) was a fatal message: it now keeps its
+      look, and the log names it once (`SingleFireComp.cpp`). Maps with DXT 3D textures (a remade Strike at Karkand) crashed
+      while loading: the device refused them and the loader wrote through a null texture. The GLES device takes them now
+      (each slice is unpacked), and a texture that still cannot be made is named in the log and replaced
+      (`DeviceResources.inc`, `TextureManager.cpp`; tools/test_volume_textures.sh reads every slice back from graphics memory).
+      Leaving a match joined AutoRecorder's thread that never ran, with an unset pthread_t (`Thread.cpp`). A map without files
+      for the chosen mode ended the game: it goes back to the menu like a missing map, and the log says what the map has
+      (`GameLogic.cpp`). A fatal message called exit(), whose destructors crashed under Android's own threads, so logs ended
+      with an unrelated crash: bf2AndroidFatal writes the message as the log's end, closes the screen and ends the process.
+      The launcher checks the game's archives before a match (`GameFiles.java`: missing, much too small or cut short).

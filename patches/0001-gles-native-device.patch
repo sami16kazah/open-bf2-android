@@ -3622,6 +3622,23 @@ index c19dca02..b7b92b06 100644
      wchar_t* buffer = new wchar_t[count];
      std::wstring result;
      if (mbstowcs(buffer, s.c_str(), count))
+diff --git a/Code/BF2/Core/Thread.cpp b/Code/BF2/Core/Thread.cpp
+index 163551ad..e411a4b9 100644
+--- a/Code/BF2/Core/Thread.cpp
++++ b/Code/BF2/Core/Thread.cpp
+@@ -135,6 +135,12 @@ bool Thread::stop()
+ {
+     void* threadReturn;                              // read by pthread_join, never used
+ 
++    // [CHOSEN, not recovered] port: the constructor leaves tid unset, and AutoRecorder's destructor stops its
++    // hook thread whether or not it ever ran. Android's pthread_join ends the process on such a value
++    // ("invalid pthread_t ... passed to pthread_join") when a match was left. The Windows arm has this test.
++    if (!m_impl->running)
++        return true;
++
+     if (pthread_join(m_impl->tid, &threadReturn) != 0)
+         return false;                                // `running` deliberately not cleared here
+ 
 diff --git a/Code/BF2/External/GameSpy/Voice2/gvSDLAudio.c b/Code/BF2/External/GameSpy/Voice2/gvSDLAudio.c
 index 7a036638..1d1854a0 100644
 --- a/Code/BF2/External/GameSpy/Voice2/gvSDLAudio.c
@@ -4398,7 +4415,7 @@ index bbf70997..a6911f75 100644
      // copied TO locals first, and in the order the ELF copies them: the +0x18 vector into the
      // higher slot, the +0x0C vector into the lower, then the lower is argument 1.
 diff --git a/Code/BF2/Game/GameLogic/GameLogic.cpp b/Code/BF2/Game/GameLogic/GameLogic.cpp
-index ecc8820c..7e6edc90 100644
+index ecc8820c..a68d97b3 100644
 --- a/Code/BF2/Game/GameLogic/GameLogic.cpp
 +++ b/Code/BF2/Game/GameLogic/GameLogic.cpp
 @@ -2,6 +2,9 @@
@@ -4485,7 +4502,35 @@ index ecc8820c..7e6edc90 100644
      {
          const std::string none;
          std::string out;
-@@ -569,6 +630,21 @@ bool GameLogic::load(const std::string& levelPath)
+@@ -547,6 +608,27 @@ bool GameLogic::load(const std::string& levelPath)
+     int chosenSize = maxPlayers;                               // v212's initial value
+     if (found.empty())
+     {
++        // [CHOSEN, not recovered] port: which map and mode it was, and what the map does have, for bug reports.
++        std::string has;
++        static const char* const modes[] = { "gpm_cq", "gpm_coop", "gpm_ti", "sp1", "sp2", "sp3" };
++        for (const char* mode : modes)
++            for (int i = 0; i <= 3; ++i)
++                if (io::fileManager->fileExists(levelPath + formatString("GameModes/%s/%d/GamePlayObjects.con", mode, sizes[i])))
++                    has += formatString(" %s/%d", mode, sizes[i]);
++        std::fprintf(stderr, "[level] %s: no files for %s (players %d); server.zip %s, it has:%s\n", levelPath.c_str(),
++                     gameMode.c_str(), maxPlayers,
++                     io::fileManager->fileExists(m_levelPath + "/server.zip") ? "is there" : "is missing",
++                     has.empty() ? " no known mode" : has.c_str());
++#if !DEDICATED
++        // A client goes back to the menu the way it does for a missing map (above), instead of ending.
++        if (!isDedicated())
++        {
++            ui::ISwiffHost* host = static_cast<ui::ISwiffHost*>(classManager->getSingleton(std::string("SwiffHost")));
++            eventManager->postEvent(ECCore, 14, 0, 0.0f);
++            host->setMessageId(21);
++            return false;
++        }
++#endif
+         // Severity 6 - fatal through the debug callback on this build, exactly as a level with no
+         // gameplay objects should be.
+         Debug(DEBUGTYPE_6, "Game/GameLogic/GameLogic.cpp", 1147)
+@@ -569,6 +651,21 @@ bool GameLogic::load(const std::string& levelPath)
          }
      }
      game->setCurrentMapSize(chosenSize);                       // +0x104
@@ -4507,7 +4552,7 @@ index ecc8820c..7e6edc90 100644
      settings->stringSet(std::string("GLGameLevelPath"), levelPath);
  
      // stats, sun, and the first scripted phase (0x80CEC4A-0x80CEE12)
-@@ -614,11 +690,19 @@ bool GameLogic::load(const std::string& levelPath)
+@@ -614,11 +711,19 @@ bool GameLogic::load(const std::string& levelPath)
              // This script belongs to the mounted level archive and requires the level prefix;
              // a bare AI/AI.ai would resolve against the mod root.
              runScript(levelPath + std::string("AI/AI.ai"));
@@ -4530,7 +4575,7 @@ index ecc8820c..7e6edc90 100644
          }
          if (m_byte1B0)
              return false;
-@@ -3216,6 +3300,22 @@ bool GameLogic::killPlayer(world::IPlayer* player, bool a4, bool a5)
+@@ -3216,6 +3321,22 @@ bool GameLogic::killPlayer(world::IPlayer* player, bool a4, bool a5)
          if (!postLoopVehicle || postLoopVehicle == player->getFreeCamera())    // vt +0xA8
              break;
          game->exitVehicle(player, false, a4);                                  // IGame +0xA8
@@ -5817,6 +5862,35 @@ index 2dfdc7c5..11f11e59 100644
          case 6:  g_bfSound->playSound(event.args[0]); break;          // IBfSound +0x2C
          case 7:  hostServer(event.args[0], event.args[1]); break;
          case 8:  deactivateMenu(); shutdownGame(true); break;
+diff --git a/Code/BF2/Game/Main/BF2Log.cpp b/Code/BF2/Game/Main/BF2Log.cpp
+index 2c2c3e82..b282c7c4 100644
+--- a/Code/BF2/Game/Main/BF2Log.cpp
++++ b/Code/BF2/Game/Main/BF2Log.cpp
+@@ -17,6 +17,12 @@
+ #include "../Utility/BuildNrUtil.h"     // getBuildNrString - the 3/6 block's Version line
+ #include "../Utility/Vars.h"            // Vars::getInt - "hack-ignore-asserts"
+ 
++#if defined(__ANDROID__)
++// [CHOSEN, not recovered] Android port (android/jni/AndroidJni.cpp): exit() runs the libraries' static destructors
++// while Android's own threads still draw, which crashed on a destroyed mutex and hid the message in the log.
++[[noreturn]] void bf2AndroidFatal(const char* text);
++#endif
++
+ namespace dice {
+ namespace hfe {
+ 
+@@ -180,7 +186,11 @@ void BF2Log::displayErrorWindow(const std::string& text, DebugType type)
+     if (type == DebugTypeError || *Vars::getInt("hack-ignore-asserts", 0) != 1)
+     {
+         std::cerr << "FATAL ERROR: " << text << std::endl;
++#if defined(__ANDROID__)
++        bf2AndroidFatal(text.c_str());
++#else
+         exit(1);
++#endif
+     }
+ }
+ 
 diff --git a/Code/BF2/Game/MapList.cpp b/Code/BF2/Game/MapList.cpp
 index fe256625..dbef6cff 100644
 --- a/Code/BF2/Game/MapList.cpp
@@ -6307,6 +6381,42 @@ index 35859179..c46a6011 100644
 +            m_deviation *= portHumanSpreadScale();   // [CHOSEN, not recovered] Android port: BF2_SPREAD
      }
  }
+ 
+diff --git a/Code/BF2/Game/Objects/Weapons/FireComponents/SingleFireComp.cpp b/Code/BF2/Game/Objects/Weapons/FireComponents/SingleFireComp.cpp
+index fabad090..d45ffdd2 100644
+--- a/Code/BF2/Game/Objects/Weapons/FireComponents/SingleFireComp.cpp
++++ b/Code/BF2/Game/Objects/Weapons/FireComponents/SingleFireComp.cpp
+@@ -9,6 +9,8 @@
+ 
+ #include <cstddef>
+ #include <sstream>
++#include <cstdio>
++#include <set>
+ #include <string>
+ #include <vector>
+ 
+@@ -284,13 +286,16 @@ void SingleFireComp::handleTimeEventAction(const WEventStruct& event)
+                 break;
+             }
+ 
++            // [CHOSEN, not recovered] port: retail reports this with severity 6, which ends the game
++            // here. A mod whose model lacks the lod (BF2 2043's bf4_rpg7v2: hide lod 2 of 2) crashed as
++            // soon as a bot fired it. The weapon keeps the lod it shows; the log names each object once.
+             const std::string& objectName = firearm()->getTemplate()->getName();
+-            Debug(DEBUGTYPE_6,
+-                  "Game/Objects/Weapons/FireComponents/SingleFireComp.cpp", 149, "")
+-                << " subgeom " << geometryGetSubgeom(geometry)
+-                << " lod " << m_singleFireTemplate->getHideLod()
+-                << " not available. Object=" << objectName
+-                << " lodcount=" << geometryGetLodCount(geometry);
++            static std::set<std::string> reported;
++            if (reported.insert(objectName).second)
++                std::fprintf(stderr, "[mod] %s: subgeom %d has no lod %d to show it fired (%d lods); it keeps its look\n",
++                             objectName.c_str(), static_cast<int>(geometryGetSubgeom(geometry)),
++                             static_cast<int>(m_singleFireTemplate->getHideLod()),
++                             static_cast<int>(geometryGetLodCount(geometry)));
+         }
+         break;
  
 diff --git a/Code/BF2/Game/Python/PythonHost.cpp b/Code/BF2/Game/Python/PythonHost.cpp
 index 8facdead..8a5a755a 100644
@@ -10072,7 +10182,7 @@ index d26a20c3..d0b916be 100644
  #endif
          device->Release(); }
 diff --git a/Code/BF2/Platform/Gfx/Metal/Device.cpp b/Code/BF2/Platform/Gfx/Metal/Device.cpp
-index e4f8bb58..10d02444 100644
+index e4f8bb58..f8d3968f 100644
 --- a/Code/BF2/Platform/Gfx/Metal/Device.cpp
 +++ b/Code/BF2/Platform/Gfx/Metal/Device.cpp
 @@ -1,6 +1,6 @@
@@ -10083,6 +10193,18 @@ index e4f8bb58..10d02444 100644
  #include "../D3D9Subset.h"
  #include "../../Host/ClientHost.h"
  #include "MetalBridge.h"
+@@ -209,7 +209,10 @@ public:
+         if(bool(usage&D3DUSAGE_DEPTHSTENCIL)!=depth || ((usage&3)==3)) return D3DERR_NOTAVAILABLE;
+         if(resource!=D3DRTYPE_SURFACE && resource!=D3DRTYPE_TEXTURE && resource!=D3DRTYPE_CUBETEXTURE && resource!=D3DRTYPE_VOLUMETEXTURE)
+             return D3DERR_NOTAVAILABLE;
+-        if(resource==D3DRTYPE_VOLUMETEXTURE && ((usage&3) || bf2metal::formatBlock(format)>1)) return D3DERR_NOTAVAILABLE;
++        if(resource==D3DRTYPE_VOLUMETEXTURE && (usage&3)) return D3DERR_NOTAVAILABLE;
++#if !defined(BF2_GFX_GLES)
++        if(resource==D3DRTYPE_VOLUMETEXTURE && bf2metal::formatBlock(format)>1) return D3DERR_NOTAVAILABLE;
++#endif
+         if((usage&3) && !bf2metal::formatRenderable(format)) return D3DERR_NOTAVAILABLE;
+         return D3D_OK;
+     }
 diff --git a/Code/BF2/Platform/Gfx/Metal/DeviceDraw.inc b/Code/BF2/Platform/Gfx/Metal/DeviceDraw.inc
 index 96e0ddcd..e563000e 100644
 --- a/Code/BF2/Platform/Gfx/Metal/DeviceDraw.inc
@@ -10355,6 +10477,26 @@ index 96e0ddcd..e563000e 100644
                  if(call.indexSize==4) { std::uint32_t v; std::memcpy(&v,base+i*4,4); return v; }
                  std::uint16_t v; std::memcpy(&v,base+i*2,2); return v;
              };
+diff --git a/Code/BF2/Platform/Gfx/Metal/DeviceResources.inc b/Code/BF2/Platform/Gfx/Metal/DeviceResources.inc
+index c3f240db..941134a3 100644
+--- a/Code/BF2/Platform/Gfx/Metal/DeviceResources.inc
++++ b/Code/BF2/Platform/Gfx/Metal/DeviceResources.inc
+@@ -26,8 +26,14 @@
+             (usage&~(D3DUSAGE_RENDERTARGET|D3DUSAGE_DEPTHSTENCIL|D3DUSAGE_DYNAMIC)) ||
+             ((usage&3) && pool!=D3DPOOL_DEFAULT) || ((usage&3)==3) || ((usage&D3DUSAGE_DYNAMIC)&&pool!=D3DPOOL_DEFAULT)) return D3DERR_INVALIDCALL;
+         const bool depth=format==D3DFMT_D24S8 || format==D3DFMT_D16;
++#if defined(BF2_GFX_GLES)
++        const bool blockVolumes=true; // Android port: gles/GlesBridge.cpp unpacks each slice, and mods' maps use DXT volumes
++#else
++        const bool blockVolumes=false;
++#endif
+         if(bool(usage&D3DUSAGE_DEPTHSTENCIL)!=depth || (depth && kind==D3DRTYPE_VOLUMETEXTURE) ||
+-            ((usage&3) && !bf2metal::formatRenderable(format)) || (kind==D3DRTYPE_VOLUMETEXTURE && bf2metal::formatBlock(format)>1))
++            ((usage&3) && !bf2metal::formatRenderable(format)) ||
++            (kind==D3DRTYPE_VOLUMETEXTURE && bf2metal::formatBlock(format)>1 && !blockVolumes))
+             return formatRefused(method,format);
+         unsigned maxLevels=1; for(unsigned n=std::max(w,std::max(h,d));n>1;n>>=1) ++maxLevels;
+         if(!levels) levels=maxLevels; if(levels>maxLevels) return D3DERR_INVALIDCALL;
 diff --git a/Code/BF2/Platform/Gfx/Metal/DeviceState.inc b/Code/BF2/Platform/Gfx/Metal/DeviceState.inc
 index d5af0a44..10d49325 100644
 --- a/Code/BF2/Platform/Gfx/Metal/DeviceState.inc
@@ -11468,6 +11610,69 @@ index d15dad63..fc206153 100644
  
      // sub_10016D80 over the root, then the head relinked to itself and the size zeroed.
      atlas->entries.clear();
+diff --git a/Code/BF2/RendDX9/TextureManager.cpp b/Code/BF2/RendDX9/TextureManager.cpp
+index b45970b7..c51f94a6 100644
+--- a/Code/BF2/RendDX9/TextureManager.cpp
++++ b/Code/BF2/RendDX9/TextureManager.cpp
+@@ -776,6 +776,9 @@ EngineTexture* TextureManager::create2DOrVolumeTexture(unsigned int w, unsigned
+ 
+     // the volume arm - and, after a double-OOM give-up, the arm the shipped body reaches with
+     // texVol NULL, where this QI dereferences it. See the function comment.
++    // [CHOSEN, not recovered] port: that case returns null, which loadTextureFromFile answers.
++    if (!texVol)
++        return 0;
+     desc[5] = 4;                                           // D3DRTYPE_VOLUMETEXTURE
+     texVol->QueryInterface(kIID_BaseTexture9, reinterpret_cast<void**>(&base));
+     textureAttach(tex, base, desc);
+@@ -924,10 +927,27 @@ EngineTexture* TextureManager::loadTextureFromFile(const std::string& name, Engi
+ 
+     EngineTexture* result = 0;
+ 
++    // [CHOSEN, not recovered] port: a texture the device refuses (size or format) became a null texture that the
++    // copy below wrote through. The log names it, and the texture for missing files takes its place.
++    const std::string missing("common/textures/wantu.dds");
++    auto refused = [&]() -> EngineTexture*
++    {
++        if (tex)
++            m_managedTextures = savedManaged;
++        stream.close();
++        m_loadingFileName = "";
++        std::fprintf(stderr, "[texture] %s: %ux%ux%u, %u mips, format 0x%08X, type %u could not be created\n", path.c_str(),
++                     info.Width, info.Height, info.Depth, info.MipLevels, static_cast<unsigned int>(info.Format),
++                     static_cast<unsigned int>(info.ResourceType));
++        return path == missing || name == missing ? 0 : loadTextureFromFile(missing, tex, true, true);
++    };
++
+     if (info.ResourceType == D3DRTYPE_TEXTURE)
+     {
+         const unsigned int fmt = info.Format;
+         result = create2DOrVolumeTexture(info.Width, info.Height, 1, fmt, info.MipLevels, 0, tex);
++        if (!result)
++            return refused();
+         const int bpp = bitsPerPixel(fmt);
+         for (unsigned int mip = 0; mip < info.MipLevels; ++mip)
+         {
+@@ -946,6 +966,8 @@ EngineTexture* TextureManager::loadTextureFromFile(const std::string& name, Engi
+         const unsigned int fmt = info.Format;
+         result = create2DOrVolumeTexture(info.Width, info.Height, info.Depth, fmt,
+                                          info.MipLevels, 0, tex);
++        if (!result)
++            return refused();
+         const int bpp = bitsPerPixel(fmt);
+         for (unsigned int mip = 0; mip < info.MipLevels; ++mip)
+         {
+@@ -953,7 +975,10 @@ EngineTexture* TextureManager::loadTextureFromFile(const std::string& name, Engi
+             int h = static_cast<int>(info.Height >> mip); if (h < 1) h = 1;
+             int d = static_cast<int>(info.Depth >> mip);  if (d < 1) d = 1;
+             TextureLockRecord* rec = textureLock(result, mip, 0x7FFFFFFF);
+-            stream.read(rec->pBits, static_cast<unsigned int>(bpp * w * h * d / 8));
++            // [CHOSEN, not recovered] port: DXT levels are whole 4x4 blocks, also below 4 pixels
++            const bool blocks = fmt == 827611204 || fmt == 861165636 || fmt == 894720068;
++            const int bw = blocks ? (w + 3) / 4 * 4 : w, bh = blocks ? (h + 3) / 4 * 4 : h;
++            stream.read(rec->pBits, static_cast<unsigned int>(bpp * bw * bh * d / 8));
+             textureUnlock(result, rec);
+         }
+     }
 diff --git a/Code/BF2/RendDX9/VideoOptions.cpp b/Code/BF2/RendDX9/VideoOptions.cpp
 index 9e7a3155..16cd6af4 100644
 --- a/Code/BF2/RendDX9/VideoOptions.cpp

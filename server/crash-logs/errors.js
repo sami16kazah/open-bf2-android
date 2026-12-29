@@ -12,6 +12,21 @@ export const LIMITS = {
 /** The app's own libraries: where the first of them stand in a crash tells one error from another. */
 const OURS = /^(libbf2_client(_pr)?|libaidll|libdice_py(27)?|libSDL3|libopenal)\.so$/;
 
+/**
+ * The engine's own fatal message (BF2Log.cpp), on one line with its place in the source, or null. The game ends right
+ * after it; in builds before v2026.12.29 a second crash that has nothing to do with it followed. As CrashLog.fatal.
+ */
+export function fatal(log) {
+  const at = log.lastIndexOf('\nFATAL ERROR: ');
+  if (at < 0) return null;
+  const text = log.slice(at + 1, at + 6000).split('\nCurrent confile:', 1)[0];
+  const says = /^(?:Text|Expression): *(\S.*)$/m.exec(text)?.[1] ?? text.slice(13).split('\n', 1)[0];
+  const place = /^File: *(?:.*[/\\])?([^/\\\n]+)\nLine: *(\d+)/m.exec(text);
+  const python = [...text.matchAll(/^stderr: (?!Traceback)(\S.*)$/gm)].pop();
+  const one = (s) => s.replace(/\s+/g, ' ').trim().slice(0, 160) || '?';
+  return one(says) + (python ? ' ... ' + one(python[1]) : '') + (place ? ` (${place[1]}:${place[2]})` : '');
+}
+
 /** The error a checked report shows ("signal 11: libaidll.so+0x1f9058 < ...") and the build it happened in. */
 export function errorOf(text) {
   const start = text.indexOf('\n---- log ----\n');
@@ -21,8 +36,10 @@ export function errorOf(text) {
   const build = (/^\[android\] build ([^,\n]{1,60}),/m.exec(log) || [0, line('launcher').slice(6, 66)])[1];
   const crash = log.slice(log.lastIndexOf('\n[crash] ') + 1).slice(0, 20000);
   let what = '';
-  const signal = /^\[crash\] signal (\d+)/.exec(crash);
-  if (signal) {
+  const signal = /^\[crash\] signal (\d+)/.exec(crash), message = fatal(log);
+  if (message) {
+    what = 'error: ' + message.replace(/0x[0-9a-fA-F]{9,}|\b\d{7,}\b/g, '#');       // not the addresses of one run
+  } else if (signal) {
     let frames = [...crash.matchAll(/^ {2}#\d\d pc \S+ ([^\s+]{1,60})\+(0x[0-9a-f]{1,16})/gm)].map((f) => [f[1], f[2]]);
     // the first frames are the crash report itself, up to the kernel's jump into it
     const jump = frames.findIndex(([lib]) => lib.includes('vdso'));

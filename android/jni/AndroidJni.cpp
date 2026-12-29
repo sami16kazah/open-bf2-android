@@ -13,6 +13,8 @@
 #include <unwind.h>
 #include <string>
 
+#include "FatalText.h"
+
 namespace {
 
 // The engine's stdout/stderr (its whole diagnostic log) go to a file the player can send: on Android
@@ -65,6 +67,24 @@ void crashReports()
 }
 
 } // namespace
+
+// The engine's end after a fatal message (BF2Log::displayErrorWindow). The message and where it came from go to the
+// log's end like a crash; the screen closes, so that Android does not start the game again, and the launcher is
+// back. No exit(): its destructors crashed under Android's own threads.
+[[noreturn]] void bf2AndroidFatal(const char* text)
+{
+    dprintf(2, "\n[crash] error: %s\n", bf2FatalLine(text ? text : "").c_str());
+    Frames f{0};
+    _Unwind_Backtrace(frame, &f);
+    if (JNIEnv* env = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv()))
+        if (jobject activity = static_cast<jobject>(SDL_GetAndroidActivity())) {
+            // from the game's thread, as SDL does when the game's main function returns
+            jclass type = env->GetObjectClass(activity);
+            if (jmethodID finish = env->GetMethodID(type, "finish", "()V")) env->CallVoidMethod(activity, finish);
+            if (env->ExceptionCheck()) env->ExceptionClear();
+        }
+    _exit(1);
+}
 
 extern "C" {
 

@@ -31,6 +31,16 @@ without crashing, including the whole-map 64-player layers of community packs. T
   original map files are added (see [Online play](#online-play-openspy-bf2hub)).
 - Other mods added with the launcher's Add mods (Desert Conflict Xtended, Alpha Project).
 
+New in [v2026.12.29](https://github.com/sami16kazah/open-bf2-android/releases/tag/v2026.12.29): fixes for the first crash logs
+the app sent, checked on a PC but not in a match yet. Thanks to everyone who pressed Send:
+
+- BF2 2043: a weapon that lacks one of its models (the RPG-7) no longer ends the game.
+- Maps with compressed 3D textures, such as Strike at Karkand BF3 v2, no longer crash while loading.
+- Leaving a match no longer crashes the app on some devices.
+- A map without files for the chosen mode takes you back to the menu instead of ending the game.
+- The launcher warns you when game files are missing or were only partly copied.
+- Crash logs name the game's own error message.
+
 New in [v2026.12.28.6](https://github.com/sami16kazah/open-bf2-android/releases/tag/v2026.12.28.6), checked on a PC. Reports
 from phones are welcome:
 

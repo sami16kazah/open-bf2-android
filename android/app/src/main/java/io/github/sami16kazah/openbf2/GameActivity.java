@@ -105,11 +105,13 @@ public class GameActivity extends SDLActivity {
                     android.app.ApplicationExitInfo e = exits.get(0);
                     // for "killed by a signal" the status is the signal: 9 (SIGKILL) is Android ending the
                     // game from outside (usually memory), 11 or 6 a crash
-                    nativeLog("[android] previous run ended " + new java.util.Date(e.getTimestamp()) + ": " + exitReason(e.getReason())
+                    boolean failed = e.getReason() == 1 && e.getStatus() != 0;      // a fatal message (bf2AndroidFatal)
+                    nativeLog("[android] previous run ended " + new java.util.Date(e.getTimestamp()) + ": "
+                            + (failed ? "the game stopped with an error" : exitReason(e.getReason()))
                             + (e.getReason() == 2 ? " " + e.getStatus() : "")
                             + (e.getDescription() != null ? " (" + e.getDescription() + ")" : "")
                             + ", memory then " + (e.getPss() >> 10) + " MB PSS / " + (e.getRss() >> 10) + " MB resident");
-                    if (e.getReason() != 1 && e.getReason() != 10) keepCrashLog(e.getTimestamp());
+                    if (failed || e.getReason() != 1 && e.getReason() != 10) keepCrashLog(e.getTimestamp());
                 }
             }
         } catch (Throwable ignored) {

@@ -66,6 +66,12 @@ def field(report, name):
     return found.group(1).strip() if found else "?"
 
 
+def build(report):
+    """The build that crashed: the log's own, which is older than the launcher's after an update."""
+    found = re.search(r"(?m)^\[android\] build ([^,\n]{1,60}),", report)
+    return found.group(1) if found else field(report, "launcher")[:40]
+
+
 def frames(report):
     """The program's own frames of the crash, from the signal on."""
     at = report.rfind("\n[crash] ")
@@ -78,7 +84,22 @@ def frames(report):
     return out[2:]
 
 
+def fatal(report):
+    """The engine's own fatal message, which the game ends after (as errors.js), or None."""
+    at = report.rfind("\nFATAL ERROR: ")
+    if at < 0:
+        return None
+    message = report[at + 1:at + 6000].split("\nCurrent confile:")[0]
+    says = re.search(r"(?m)^(?:Text|Expression): *(\S.*)$", message)
+    place = re.search(r"(?m)^File: *(?:.*[/\\])?([^/\\\n]+)\nLine: *(\d+)", message)
+    python = re.findall(r"(?m)^stderr: (?!Traceback)(\S.*)$", message)
+    return ((says.group(1) if says else message[13:].split("\n")[0]).strip()[:160] + (" ... " + python[-1][:160] if python else "")
+            + (f" ({place.group(1)}:{place.group(2)})" if place else ""))
+
+
 def crash(report):
+    if fatal(report):
+        return fatal(report)
     names = []
     for lib, offset, symbol in frames(report):
         if lib in ("libc.so", "libart.so") and not names:
@@ -109,7 +130,7 @@ def main():
             sys.exit(f"no report {code} here (run tools/crash_logs.py first)")
         report = found[-1].read_text()
         print(found[-1], report[:report.find("---- log ----")], sep="\n")
-        at = report.rfind("\n[crash] ")
+        at = report.rfind("\nFATAL ERROR: ") if fatal(report) else report.rfind("\n[crash] ")
         print(report[max(0, at - 1500):at + 6000] if at >= 0 else report[-3000:])
         return
     there, new = keys(), 0
@@ -125,17 +146,20 @@ def main():
     index.write_text(json.dumps(known))
     groups = {}
     for key, error in sorted(known["logs"].items()):
-        groups.setdefault(error, []).append(key)
+        # the inbox named fatal messages by the crash that followed them until 2026-12-29: told apart here
+        said = (TO / (key + ".txt")).exists() and fatal((TO / (key + ".txt")).read_text())
+        groups.setdefault(said or error, []).append(key)
     print(f"{new} new logs, {len(known['logs'])} logs of {len(groups)} errors in {TO}")
     people = lambda error: known["errors"].get(error, {}).get("people", len(groups[error]))
     for error in sorted(groups, key=people, reverse=True):
         reports = [(key, (TO / (key + ".txt")).read_text()) for key in groups[error] if (TO / (key + ".txt")).exists()]
         if not reports:
             continue
-        print(f"\n{people(error)} people: {crash(reports[-1][1])}\n    mods {text_of(known['errors'].get(error, {}).get('mods', ''))[:120]}")
+        count = f"{people(error)} people" if error in known["errors"] else f"{len(reports)} logs"
+        print(f"\n{count}: {crash(reports[-1][1])}\n    mods {text_of(known['errors'].get(error, {}).get('mods', ''))[:120]}")
         for key, report in reports[-3:]:
             print(f"    {key[:10]} {key[-6:]}  mod {field(report, 'mod')[:24]}, {field(report, 'phone').split(', SoC')[0][:40]}"
-                  f", {field(report, 'launcher')[:40]}")
+                  f", build {build(report)}")
 
 
 if __name__ == "__main__":

@@ -182,15 +182,40 @@ final class CrashLog {
     private static final Pattern OURS = Pattern.compile("(?:libbf2_client(?:_pr)?|libaidll|libdice_py(?:27)?|libSDL3|libopenal)\\.so\\+.*");
     private static final Pattern JAVA = Pattern.compile("([A-Za-z0-9_.$]+(?:Exception|Error))");
 
+    private static final Pattern SAYS = Pattern.compile("(?m)^(?:Text|Expression): *(\\S.*)$");
+    private static final Pattern PLACE = Pattern.compile("(?m)^File: *(?:.*[/\\\\])?([^/\\\\\n]+)\nLine: *(\\d+)");
+    /** The last line of a Python error ("stderr: SyntaxError: ..."), not its indented trace. */
+    private static final Pattern PYTHON = Pattern.compile("(?m)^stderr: (?!Traceback)(\\S.*)$");
+
     /**
-     * Which error a log shows: the build, and where in the program it crashed (or how it ended, and the mod). The same
-     * error is sent once. The inbox sorts what arrives in the same way (server/crash-logs/errors.js), for itself.
+     * The engine's own fatal message in a log, on one line with its place in the source, or null. The game ends right
+     * after it; before v2026.12.29 a second crash with nothing to do with it followed (exit() under Android's threads).
+     */
+    static String fatal(String log) {
+        int at = log.lastIndexOf("\nFATAL ERROR: ");
+        if (at < 0) return null;
+        String text = log.substring(at + 1, Math.min(log.length(), at + 6000));
+        int end = text.indexOf("\nCurrent confile:");
+        if (end > 0) text = text.substring(0, end);
+        Matcher says = SAYS.matcher(text), place = PLACE.matcher(text), python = PYTHON.matcher(text);
+        String what = says.find() ? says.group(1) : text.substring(13).split("\n", 2)[0];
+        String last = null;
+        while (python.find()) last = python.group(1);
+        what = one(what, 160) + (last == null ? "" : " ... " + one(last, 160));
+        return what + (place.find() ? " (" + place.group(1) + ":" + place.group(2) + ")" : "");
+    }
+
+    /**
+     * Which error a log shows: the build, and the engine's fatal message, or where in the program it crashed (or how it
+     * ended, and the mod). The same error is sent once. The inbox sorts what arrives in the same way (server/crash-logs/errors.js), for itself.
      */
     static String errorOf(String log, String ended, String mod) {
         Matcher b = BUILD.matcher(log);
         String build = b.find() ? b.group(1) : "?", what = "";
-        String crash = log.substring(log.lastIndexOf("\n[crash] ") + 1);
-        if (crash.startsWith("[crash] signal ")) {
+        String crash = log.substring(log.lastIndexOf("\n[crash] ") + 1), fatal = fatal(log);
+        if (fatal != null) {
+            what = "error: " + fatal.replaceAll("0x[0-9a-fA-F]{9,}|\\b\\d{7,}\\b", "#");       // not the addresses of one run
+        } else if (crash.startsWith("[crash] signal ")) {
             List<String> frames = new ArrayList<>();
             int from = 2;               // the crash report's own frames, up to the kernel's jump into it
             for (Matcher m = FRAME.matcher(crash); m.find(); ) {

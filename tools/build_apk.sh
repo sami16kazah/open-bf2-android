@@ -54,7 +54,11 @@ BUILD_CODE=$(( ($(date -u +%s) - $(date -u -d 2026-01-01 +%s)) / 60 ))
     cp "$lib" $S/; $STRIP --strip-unneeded -o $L/$(basename "$lib") "$lib"
   done
   ls -la $L
-  gradle -p /w/android assembleRelease --no-daemon -q -PbuildName="$BUILD_NAME" -PbuildCode="$BUILD_CODE" 2>&1 | grep -v "^$" | tail -20
+  # a failed build ends here: its APK would be the last one that worked, under a new date
+  G=/w/out/android/gradle.log
+  gradle -p /w/android assembleRelease --no-daemon -q -PbuildName="$BUILD_NAME" -PbuildCode="$BUILD_CODE" > $G 2>&1 \
+      || { grep -v "^$" $G | tail -20; exit 1; }
+  grep -v "^$" $G | tail -20 || true
   cp /w/android/app/build/outputs/apk/release/app-release.apk /w/out/android/OpenBF2.apk'
 [ "${1:-}" = native ] && exit 0
 ls -la out/android/OpenBF2.apk
