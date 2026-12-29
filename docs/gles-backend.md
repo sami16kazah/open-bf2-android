@@ -629,3 +629,9 @@ more than its share.
 - [x] The touch controls went invisible in the Auto setting (2026-12-29, perhaps issue 15; not yet tried on a phone): the
       volume buttons counted as a keyboard, and a gamepad's sticks at rest as its use. Now only keys of an alphabetic keyboard
       and moved sticks count, and the log says what hid the controls ("[touch] controls hidden by").
+- [x] Sitting down in a seat without bot data ended the game (2026-12-29, from a crash log; not yet tried on a phone): "You have
+      tried to enter a vehicle that is not prepared for use with AI". The original stops there on purpose, but its boosters have
+      such seats: both side seats of the Little Bird, EC635 and WZ-11, and the semi's passenger seat; Special Forces has the
+      Hind's gunner, the forklift's gunner and a civilian car's front passenger. With bots in the game a player could not take
+      them. Now the bots treat him as a soldier, as on a ladder or under a parachute (`PlayerControlObject::enter`,
+      `AIPlayer::getCurrentVehicle`). Bots do not use these seats themselves.

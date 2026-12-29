@@ -2922,6 +2922,26 @@ index cb14c3a5..14f7bcf4 100644
          return false;
      }
      return m_activeStrategy->addProhibitedPrecedingStrategy(getStrategy(name));
+diff --git a/Code/BF2/AI/AIInterface/BFKnowledge/AIPlayer.cpp b/Code/BF2/AI/AIInterface/BFKnowledge/AIPlayer.cpp
+index 36526f0f..c0a5b798 100644
+--- a/Code/BF2/AI/AIInterface/BFKnowledge/AIPlayer.cpp
++++ b/Code/BF2/AI/AIInterface/BFKnowledge/AIPlayer.cpp
+@@ -319,6 +319,15 @@ IAIObject* AIPlayer::getCurrentVehicle()
+             vehicle->queryInterface(world::IID_IPlayerControlObject));
+         return static_cast<IAIObject*>(control->getOccupingObject()->getAIComponent());
+     }
++    // [CHOSEN, not recovered] Android port crash fix: a seat without an aiTemplate (PlayerControlObject::enter) has no AI
++    // component. Squads and formations read the result unchecked, so the body in the seat stands in, as for the wrappers.
++    if (!vehicle->getAIComponent())
++    {
++        world::IPlayerControlObject* const control = static_cast<world::IPlayerControlObject*>(
++            vehicle->queryInterface(world::IID_IPlayerControlObject));
++        world::IObject* const body = control ? control->getOccupingObject() : 0;
++        return body ? static_cast<IAIObject*>(body->getAIComponent()) : 0;
++    }
+     return static_cast<IAIObject*>(vehicle->getAIComponent());
+ }
+ 
 diff --git a/Code/BF2/AI/AIInterface/BFKnowledge/AITemplate.cpp b/Code/BF2/AI/AIInterface/BFKnowledge/AITemplate.cpp
 index e0cfdd9f..936a5980 100644
 --- a/Code/BF2/AI/AIInterface/BFKnowledge/AITemplate.cpp
@@ -6148,7 +6168,7 @@ index 3b195cec..f9dc8e5e 100644
                      IArmorGLComp* armor = armorOf(last);
                      if (armor && armor->isDestroyed())
 diff --git a/Code/BF2/Game/Objects/Game/PlayerControlObject.cpp b/Code/BF2/Game/Objects/Game/PlayerControlObject.cpp
-index 7bf86d1f..202dbae7 100644
+index 7bf86d1f..45df61f4 100644
 --- a/Code/BF2/Game/Objects/Game/PlayerControlObject.cpp
 +++ b/Code/BF2/Game/Objects/Game/PlayerControlObject.cpp
 @@ -1723,8 +1723,10 @@ void PlayerControlObject::updateTeam()
@@ -6164,6 +6184,27 @@ index 7bf86d1f..202dbae7 100644
              ++occupants;
              team = player->getTeam();
          }
+@@ -2405,13 +2407,13 @@ bool PlayerControlObject::enter(IPlayer* player)
+         note.id           = player->getId();                             // IPlayer +0x54
+         note.specialContainer = specialContainer;
+ 
+-        if (!specialContainer && !note.seatAiObject)
+-        {
+-            Debug(DEBUGTYPE_6, "Game/Objects/Game/PlayerControlObject.cpp", 771, __FILE__)
+-                << "You have tried to enter a vehicle that is not prepared for use with AI: "
+-                << m_template->getName();                                // IObjectTemplate +0x2C
+-            return false;
+-        }
++        // [CHOSEN, not recovered] Android port crash fix. Retail ends the game here (line 771, "You have tried to enter a
++        // vehicle that is not prepared for use with AI") for a seat whose template names no aiTemplate. The game's own
++        // boosters have such seats: the side seats of she_littlebird, she_ec635 and che_wz11, and the semi's passenger. No
++        // bot takes them, a player can. For the bots the player stays the soldier he is, as on a ladder: the listener
++        // returns for a null object with the flag set, exit() posts nothing, and AIPlayer::getCurrentVehicle answers his body.
++        if (!note.seatAiObject)
++            note.specialContainer = true;
+         eventManager->postEvent(ECAI, 1, &note, 0.0f);
+     }
+ 
 diff --git a/Code/BF2/Game/Objects/Game/Soldier.cpp b/Code/BF2/Game/Objects/Game/Soldier.cpp
 index 65c99f95..c5e45158 100644
 --- a/Code/BF2/Game/Objects/Game/Soldier.cpp

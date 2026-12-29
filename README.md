@@ -31,8 +31,14 @@ without crashing, including the whole-map 64-player layers of community packs. T
   original map files are added (see [Online play](#online-play-openspy-bf2hub)).
 - Other mods added with the launcher's Add mods (Desert Conflict Xtended, Alpha Project, AIX 2.0).
 
+New in [v2026.12.29.5](https://github.com/sami16kazah/open-bf2-android/releases/tag/v2026.12.29.5), a fix from a crash log,
+checked on a PC but not on a phone yet:
+
+- **Sitting on the side of a Little Bird, EC635 or WZ-11 helicopter no longer ends the game** when bots are in the match, and
+  neither do the truck's passenger seat and three seats in Special Forces.
+
 New in [v2026.12.29.4](https://github.com/sami16kazah/open-bf2-android/releases/tag/v2026.12.29.4), fixes for the version before
-it, checked on a PC but not on a phone yet:
+it. A player confirmed the first; the other two were checked on a PC only:
 
 - **250 and 360 lines no longer stop the game at its start** ("Unknown DynamicOption value 800x600"). The same happened with
   Ultra low on tablets and foldables, and with Very low on some of them. Reported by
