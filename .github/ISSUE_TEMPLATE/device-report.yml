@@ -51,6 +51,7 @@ body:
     attributes:
       label: Graphics setting
       options:
+        - Ultra low
         - Very low
         - Low
         - Medium

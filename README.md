@@ -15,7 +15,7 @@ It runs on Android 9 or newer with a 64-bit (arm64) processor.
 1. Copy your game folder from a PC to the phone.
 2. Open the APK on the phone, allow installing from that source, and start OpenBF2.
 3. Choose the game folder. **Move** needs the game's space only once, **Copy** needs it twice.
-4. Pick the graphics (Very low for older phones), the frame rate limit and the number of bots, and tap Play.
+4. Pick the graphics (Very low for older phones, Ultra low for very old ones), the frame rate limit and the number of bots, and tap Play.
 
 More: [Installing](#installing), [Project Reality](#project-reality), [Performance and heat](#performance-and-heat),
 [Reporting a bug](#reporting-a-bug).
@@ -30,6 +30,17 @@ without crashing, including the whole-map 64-player layers of community packs. T
 - Internet play through OpenSpy: logging in, the server list, and joining public servers once the
   original map files are added (see [Online play](#online-play-openspy-bf2hub)).
 - Other mods added with the launcher's Add mods (Desert Conflict Xtended, Alpha Project, AIX 2.0).
+
+New in [v2026.12.29.3](https://github.com/sami16kazah/open-bf2-android/releases/tag/v2026.12.29.3), less work for the phone's
+processor. Played on a Galaxy A25; reports from very old phones are welcome:
+
+- **Ultra low graphics**, below Very low, for very old phones: about 35-43 % fewer objects to draw on most maps (counted from
+  the map files, not measured on a phone), no grass, a shorter view with fog to match, and bots that think a little less often
+  (see [Performance and heat](#performance-and-heat)). The wish of
+  [cokcokcoin](https://github.com/sami16kazah/open-bf2-android/issues/14).
+- **For every phone:** two thirds of the detours that calls inside the game took are gone.
+- 250 and 360 drawn lines, and a frame rate limit of 20 fps.
+- The log's speed line shows how much time the battle, the bots and the picture take.
 
 New in [v2026.12.29.2](https://github.com/sami16kazah/open-bf2-android/releases/tag/v2026.12.29.2), for the launcher's Add mods.
 AIX 2.0 was added from its two installers on a Galaxy A25 and starts there:
@@ -116,8 +127,9 @@ on the PC version of the port; reports from phones are welcome:
 - Smoother: much less processor work for every frame, and no more freeze when you spawn, die or respawn (see
   [Performance and heat](#performance-and-heat)).
 - The Battlefield 2 files can be moved into the app, so they need their space only once.
-- A frame rate limit (30 / 45 / 60 / 90 / 120 fps or off; 60 by default), which keeps the phone cooler.
-- A Very low graphics preset for older phones or phones that get hot, and textures that load on up to four CPU cores.
+- A frame rate limit (20 / 30 / 45 / 60 / 90 / 120 fps or off; 60 by default), which keeps the phone cooler.
+- A Very low graphics preset for older phones or phones that get hot, an Ultra low one for very old phones, and
+  textures that load on up to four CPU cores.
 - Up to 254 bots (the original game stops at 64 players).
 - Placing a claymore or AT mine on the second map after a disconnect no longer closes the game.
 - The log names the phone's chip, screen, GPU and driver and says every 10 seconds where the time of a frame goes;
@@ -195,7 +207,7 @@ Tried so far, on the PC version of the port unless noted:
 | Project Reality: BF2 1.9 | plays, with bots in co-op (see [Project Reality](#project-reality)) |
 | Desert Conflict Xtended 0.22b | plays; bots on 12 of its 38 maps |
 | Alpha Project 0.2 | plays, with bots on all 13 maps |
-| AIX 2.0 | added from its two installers (`AIX_2.0_CORE_MOD.exe`, then `AIX_2.0_CORE_MAPS.exe`) and starts on a phone; all 24 maps come with bots |
+| AIX 2.0 | added from its two installers (`AIX_2.0_CORE_MOD.exe`, then `AIX_2.0_CORE_MAPS.exe`) and plays on a phone (Urban Jungle and Wake Twilight tried, with 60 bots); all 24 maps come with bots |
 | 64-player singleplayer map packs | play, with bots on the whole map |
 
 Other mods may work: please report how it went in an [issue](https://github.com/sami16kazah/open-bf2-android/issues).
@@ -273,18 +285,18 @@ How it works: [docs/bot-navigation.md](docs/bot-navigation.md).
   to 254, past the original game's 64 players; 254 ran on the PC build on Gulf of Oman, 128 against 126; each
   bot costs CPU, and a game with that many bots has no free player slot for LAN players), bot skill, all weapons unlocked,
   CD keys (see [LAN games](#lan-games)), intro videos (off by default; the ESC button skips videos and
-  closes menus), graphics Very low / Low / Medium / High. The phone's GPU has no DXT (S3TC) support, so
+  closes menus), graphics Ultra low / Very low / Low / Medium / High. The phone's GPU has no DXT (S3TC) support, so
   textures are unpacked when loaded (on up to four CPU cores): Medium (the default) loads them at half size,
   a quarter of the memory, which big maps need on a phone. Very low, for older phones or ones that get hot,
   loads them at an eighth, uses the game's lowest settings and a shorter view, and draws 540 lines instead of
-  720.
-- Frame rate limit (launcher): 30, 45, 60 (the default), 90, 120 fps or off. A lower limit is steadier, cooler
+  720. Ultra low goes below the game's lowest settings (see [Performance and heat](#performance-and-heat)).
+- Frame rate limit (launcher): 20, 30, 45, 60 (the default), 90, 120 fps or off. A lower limit is steadier, cooler
   and saves battery. The game also asks Android for the screen rate that fits the limit (60 Hz for 30 and 60,
   90 Hz for 45 and 90 where the screen has it, the fastest when off), so 90 and 120 need a screen that fast.
   Waiting for the next frame no longer keeps a CPU core busy.
-- Resolution (launcher): the lines the picture is drawn at, 450 to 1080; it always fills the screen. By quality means 720,
-  or 540 on Very low. Show the frame rate puts the frames a second and the battery's temperature at the top of the
-  screen.
+- Resolution (launcher): the lines the picture is drawn at, 250 to 1080; it always fills the screen. By quality means 720,
+  540 on Very low or 450 on Ultra low. At 250 and 360 small text is hard to read. Show the frame rate puts the frames a
+  second and the battery's temperature at the top of the screen.
 - Weapon spread (launcher): the spread of your own weapons, 25-100 % of the game's (100 = unchanged), in
   games the phone hosts; bots keep theirs, and other servers are not affected. LMGs and sniper rifles
   spread most while a move key is held (the RUN lock too), so stand, crouch or lie down to shoot them.
@@ -415,16 +427,23 @@ How it works: [docs/bot-navigation.md](docs/bot-navigation.md).
   The game asks Android for the screen rate that fits the limit; some phones keep games at 60 Hz anyway (the
   log's `[android] device:` line shows the rate asked for and the screen's modes).
 - Resolution (launcher): fewer lines are the quickest way to help the graphics chip; 540 or 450 suit phones that get hot.
-- Graphics: Very low is the lightest (textures at an eighth, the game's lowest settings, a shorter view, 540
-  drawn lines); Medium is the default; High needs a lot of memory on big maps.
-- Bots: each bot costs CPU time (their decisions and route finding). 15-30 bots suit most phones; up to 254
-  are possible.
+- Graphics: Very low has textures at an eighth, the game's lowest settings, a shorter view and 540 drawn lines; Medium is
+  the default; High needs a lot of memory on big maps.
+- Ultra low is for very old phones. In the logs of slow phones the processor is the limit, not the graphics chip, so it takes
+  work from the processor: small and far things are left out sooner (soldiers and vehicles are not), no grass, trees and
+  particles end nearer, bots plan and look a little less often, and the view is shorter, with fog to match (at least 150 m,
+  or what Very low shows if that is less). Textures are at a sixteenth, with 450 drawn lines. Against other players the
+  shorter view is a disadvantage.
+- Bots: each bot costs CPU time (their decisions, movement and route finding), also below 30 fps: the battle always runs 30
+  steps a second, so a slow phone calculates several of them for each picture. 15-30 bots suit most phones, fewer than 15 a
+  very old one; up to 254 are possible. In a LAN game only the host's phone calculates the bots.
 - Processor work per frame, measured on the PC build: 38 % less in one round of changes, then 10.4 to 6.7 ms in a
   Project Reality match with 48 bots at the highest settings. Waiting for the next frame no longer keeps a CPU
   core busy.
 - The log's `[GLES] [perf]` line, every 10 seconds: frames a second, the longest frame, the processor time of a frame
-  (`cpu`) and what was drawn. `cpu` near the frame time means the processor is the limit (fewer bots help); well below
-  it, the graphics chip is (Very low or fewer lines help).
+  (`cpu`) and what was drawn. `cpu` near the frame time means the processor is the limit (fewer bots and Ultra low help); well
+  below it, the graphics chip is (Very low or fewer lines help). The end of the line splits the time into the battle, the
+  bots' thinking in it, scripts, objects and the picture.
 - The port draws with OpenGL ES 3. A Vulkan version is not planned: many of these phones have only Vulkan 1.1, and the
   engine's own Vulkan path needs features and texture formats they lack.
 

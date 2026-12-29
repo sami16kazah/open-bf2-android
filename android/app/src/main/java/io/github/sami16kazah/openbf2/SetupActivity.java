@@ -367,7 +367,9 @@ public class SetupActivity extends Activity {
         graphicsLabel.setTextColor(Color.WHITE);
         graphicsLabel.setPadding(0, 16, 0, 0);
         graphicsLabel.setText("Graphics (Medium loads textures at half size; High needs a lot of memory on big maps; "
-                + "Very low loads them at an eighth, draws fewer lines and a shorter view, for older or hot phones)");
+                + "Very low loads them at an eighth, draws fewer lines and a shorter view, for older or hot phones; "
+                + "Ultra low also leaves out grass and small far things, sees less far and lets the bots think less often, "
+                + "for very old phones. On a slow phone fewer bots help the most)");
         root.addView(graphicsLabel);
         final RadioGroup graphics = new RadioGroup(this);
         graphics.setOrientation(RadioGroup.VERTICAL);

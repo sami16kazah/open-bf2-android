@@ -22,6 +22,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
+#include <iterator>
 #include <deque>
 #include <map>
 #include <set>
@@ -29,6 +30,10 @@
 #include <thread>
 #include <tuple>
 #include <vector>
+
+// Where the main loop's time goes, for perfNote below.
+double bf2PerfMs[8];
+unsigned bf2PerfSteps;
 
 namespace bf2metal {
 
@@ -936,6 +941,9 @@ static void stopCounting(Frame* f)
 }
 // Every 10 s one log line of where a frame's time goes, so that a player's log tells a slow processor (cpu near
 // the frame time) from a slow graphics chip (cpu well below it, with the rest spent waiting in the swap).
+// The engine's main loop and the server's step add to these (BF2Engine.cpp's frame marks, GameServer::simulateFrame):
+// milliseconds in 0 input and menu, 1 the battle's steps (30 a second, whatever the frame rate), 2 scripts, 3 objects,
+// 4 the picture, 5 the rest, 7 the bots' thinking (a part of 1).
 static double clockMs(clockid_t id) { timespec t{}; clock_gettime(id, &t); return double(t.tv_sec) * 1000.0 + double(t.tv_nsec) / 1e6; }
 static void perfNote(double swapMs)
 {
@@ -943,14 +951,17 @@ static void perfNote(double swapMs)
     static unsigned frames = 0, slow = 0;
     const double now = clockMs(CLOCK_MONOTONIC);
     if (last > 0) { const double ms = now - last; worst = std::max(worst, ms); if (ms > 50) ++slow; ++frames; swap += swapMs; }
-    else { windowStart = now; cpuStart = clockMs(CLOCK_THREAD_CPUTIME_ID); gStats = DrawStats{}; }
+    else { windowStart = now; cpuStart = clockMs(CLOCK_THREAD_CPUTIME_ID); gStats = DrawStats{}; std::fill(std::begin(bf2PerfMs), std::end(bf2PerfMs), 0.0); bf2PerfSteps = 0; }
     last = now;
     if (now - windowStart < 10000 || !frames) return;
     const double cpu = clockMs(CLOCK_THREAD_CPUTIME_ID), n = frames;
     glesLog("[perf] %.1f fps, frame %.1f ms (worst %.0f, %u over 50), cpu %.1f, swap %.1f | per frame: %.0f draws (%.0f opaque), %.0fk triangles, "
-            "%.0f programs, %.0f constant sets, %.0f textures, %.0f KB to buffers", n * 1000 / (now - windowStart), (now - windowStart) / n,
+            "%.0f programs, %.0f constant sets, %.0f textures, %.0f KB to buffers | battle %.1f ms in %.1f steps (bots %.1f), scripts %.1f, "
+            "objects %.1f, picture %.1f", n * 1000 / (now - windowStart), (now - windowStart) / n,
             worst, slow, (cpu - cpuStart) / n, swap / n, gStats.draws / n, gStats.opaque / n, gStats.triangles / n / 1000, gStats.programs / n,
-            gStats.constants / n, gStats.textures / n, gStats.bytes / n / 1024);
+            gStats.constants / n, gStats.textures / n, gStats.bytes / n / 1024, bf2PerfMs[1] / n, bf2PerfSteps / n, bf2PerfMs[7] / n,
+            bf2PerfMs[2] / n, bf2PerfMs[3] / n, bf2PerfMs[4] / n);
+    std::fill(std::begin(bf2PerfMs), std::end(bf2PerfMs), 0.0); bf2PerfSteps = 0;
     windowStart = now; cpuStart = cpu; swap = worst = 0; frames = slow = 0;
     gStats = DrawStats{};
 }

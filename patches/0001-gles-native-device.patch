@@ -2636,10 +2636,18 @@ index 00000000..c009a862
 +
 +#endif // AI_AIDLL_AI_MAIN_AIGUARDLOG_H
 diff --git a/Code/BF2/AI/AIDLL/AI/Main/AIMain.cpp b/Code/BF2/AI/AIDLL/AI/Main/AIMain.cpp
-index 62594c74..e89a18bb 100644
+index 62594c74..8ef4e4f3 100644
 --- a/Code/BF2/AI/AIDLL/AI/Main/AIMain.cpp
 +++ b/Code/BF2/AI/AIDLL/AI/Main/AIMain.cpp
-@@ -306,6 +306,7 @@ bool AIMain::deactivateBot(int& playerId, int side)
+@@ -1,6 +1,7 @@
+ // AI runtime lifecycle, population management and simulation updates.
+ 
+ // static init: ELF 0x39F580 (__tcf_0 0x39F5E0, _GLOBAL__I 0x39F610): <iostream>'s Init object only.
++#include <cstdlib>
+ #include <iostream>
+ 
+ #include "AIMain.h"
+@@ -306,6 +307,7 @@ bool AIMain::deactivateBot(int& playerId, int side)
      Bot* const bot = m_botManager->getBotFromId(static_cast<unsigned int>(botId));
      if (m_sai[side])
          m_sai[side]->removeBot(bot);
@@ -2647,7 +2655,7 @@ index 62594c74..e89a18bb 100644
      playerId = bot->getPlayerId();
      return true;
  }
-@@ -317,12 +318,14 @@ bool AIMain::deactivateBot(int playerId)
+@@ -317,12 +319,14 @@ bool AIMain::deactivateBot(int playerId)
      IAIPlayer* const player = static_cast<IAIPlayerFactory*>(CommonSingletonServer::m_iaiPlayerFactory)
                                    ->getPlayerFromId(playerId);
      SquadManager::m_instance->destroySquadMember(playerId, player->getSide());
@@ -2662,7 +2670,7 @@ index 62594c74..e89a18bb 100644
      return true;
  }
  
-@@ -466,12 +469,32 @@ void AIMain::switchSides(int side, int playerId)
+@@ -466,12 +470,32 @@ void AIMain::switchSides(int side, int playerId)
              {
                  if (side)
                  {
@@ -2696,6 +2704,21 @@ index 62594c74..e89a18bb 100644
                  }
              }
          }
+@@ -484,7 +508,14 @@ void AIMain::switchSides(int side, int playerId)
+ bool AIMain::action()
+ {
+     IBFTimer* const timer = static_cast<IBFTimer*>(CommonSingletonServer::m_iBFTimer);
++#if defined(_MSC_VER)
+     const double budget = timer->getTimeIncrease() * m_aiSystemQuotient;
++#else
++    // [CHOSEN, not recovered] Android port: the launcher's Ultra low gives the bots less of each step, so each of them
++    // plans, looks and finds its way a little less often.
++    static const double share = [] { const char* const v = std::getenv("BF2_ULTRA_LOW"); return v && v[0] == '1' ? 0.6 : 1.0; }();
++    const double budget = timer->getTimeIncrease() * m_aiSystemQuotient * share;
++#endif
+     const double deadline = timer->getUpdateTime() + budget;
+ 
+     if (!m_pendingBots.empty())
 diff --git a/Code/BF2/AI/AIDLL/AI/Main/AIPathfinding.cpp b/Code/BF2/AI/AIDLL/AI/Main/AIPathfinding.cpp
 index 1daf04d8..0378589a 100644
 --- a/Code/BF2/AI/AIDLL/AI/Main/AIPathfinding.cpp
@@ -5272,10 +5295,23 @@ index 88923cef..1a2c427c 100644
      {
          PyErr_SetString(PyExc_RuntimeError, "only one event ID byte allowed");
 diff --git a/Code/BF2/Game/GameServer/GameServer.cpp b/Code/BF2/Game/GameServer/GameServer.cpp
-index 1c703d3a..18713ae6 100644
+index 1c703d3a..0b60a009 100644
 --- a/Code/BF2/Game/GameServer/GameServer.cpp
 +++ b/Code/BF2/Game/GameServer/GameServer.cpp
-@@ -200,6 +200,19 @@ bool GameServer::init()
+@@ -134,6 +134,12 @@
+ #include "../../Scene/Object/WorldObjTemplPortal/PortalManager.h"  // IPortalManager::update, +0x40
+ #include "../../Platform/MsvcRand.h"  // [CHOSEN, not recovered] the client CRT's rand (MSVCR71)
+ 
++#include <chrono>
++#if defined(BF2_GFX_GLES)
++extern double bf2PerfMs[8];            // gles/GlesBridge.cpp: milliseconds for the log's [perf] line
++extern unsigned bf2PerfSteps;
++#endif
++
+ namespace dice {
+ namespace hfe {
+ 
+@@ -200,6 +206,19 @@ bool GameServer::init()
      m_initComplete = false;
      m_initTime = g_system->getWallClockTime();
      serverSettings->load();
@@ -5295,7 +5331,7 @@ index 1c703d3a..18713ae6 100644
      reservedSlots->load();
  
      m_isInternetServer = serverSettings->m_internet;
-@@ -224,6 +237,28 @@ bool GameServer::init()
+@@ -224,6 +243,28 @@ bool GameServer::init()
      m_autoRecorder = new AutoRecorder(this, bf2Engine->demo);
      mapList->clear(false);
      mapList->load(false);
@@ -5324,7 +5360,7 @@ index 1c703d3a..18713ae6 100644
      if (mapList->getMapCount() > 0)
          mapList->setCurrentMap(0, true);
      limitCoopPlayers();
-@@ -313,6 +348,12 @@ bool GameServer::init()
+@@ -313,6 +354,12 @@ bool GameServer::init()
      const bool booster = loadStdArchiveFingerprints("bst_archive.md5", m_bstArchiveMd5);
      const bool boosterMod = loadStdArchiveFingerprints("bst_archive_mod.md5", m_bstArchiveModMd5);
      m_useContentChecking = standard && standardMod && booster && boosterMod;
@@ -5337,7 +5373,7 @@ index 1c703d3a..18713ae6 100644
      loadMiscFingerprints();
      serverInfo->m_block.useContentChecking = m_useContentChecking;
      m_initComplete = true;
-@@ -546,9 +587,16 @@ bool GameServer::startServer(const std::string& a1, int port, int /* dead - neve
+@@ -546,9 +593,16 @@ bool GameServer::startServer(const std::string& a1, int port, int /* dead - neve
              // structurally cannot seed an empty deque - its validateIndex refuses); NON-empty ->
              // insert AT front. both arms then select entry 0 (the shared tail).
              std::string mode = settings->stringGet("GSGameMode", "gpm_cq");
@@ -5355,7 +5391,7 @@ index 1c703d3a..18713ae6 100644
                  mapList->insertEntry(0, level, mode, 0, false);
              mapList->setCurrentMap(0, false);               // respects isModifiable - no override
          }
-@@ -681,6 +729,12 @@ bool GameServer::loadPath(const std::string& levelName)
+@@ -681,6 +735,12 @@ bool GameServer::loadPath(const std::string& levelName)
  
      // THE coop/useai resolution: coop - by the setting or by the entry's mode - force-writes
      // UseAI=true; then UseAI alone decides loadAI.
@@ -5368,7 +5404,7 @@ index 1c703d3a..18713ae6 100644
      std::string modeSetting = settings->stringGet("GSGameMode", "gpm_cq");
      std::string entryMode   = entry->gameMode;
      if (compareIgnoreCase(modeSetting, "gpm_coop") == 0)
-@@ -1771,6 +1825,44 @@ void GameServer::onContentCheckEvent(int connectionId, const unsigned char* misc
+@@ -1771,6 +1831,44 @@ void GameServer::onContentCheckEvent(int connectionId, const unsigned char* misc
          }
      }
  
@@ -5413,7 +5449,24 @@ index 1c703d3a..18713ae6 100644
      // This virtual lookup is retained even on success, when its result is discarded.
      world::IPlayer* const player = world::playerManager->getPlayerFromId(connectionId);
      if (valid)
-@@ -3736,7 +3828,14 @@ bool GameServer::enterVehicle(world::IPlayer* player, world::IObject* object, bo
+@@ -2630,7 +2728,16 @@ bool GameServer::simulateFrame(float dt)
+     if (gameLogic->getGameStatus() == 1)                        // +0x158: playing
+     {
+         if (ai::g_aiInstance && ai::aiInstance()->isBotsGame())
++        {
++#if defined(BF2_GFX_GLES) && !DEDICATED
++            const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
++#endif
+             ai::aiInstance()->update(static_cast<double>(dt));
++#if defined(BF2_GFX_GLES) && !DEDICATED
++            // [CHOSEN, not recovered] Android port: the bots' share in the log's [perf] line
++            ::bf2PerfMs[7] += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
++#endif
++        }
+     }
+ #if !DEDICATED
+     // BF2.exe 0x4CF4BF..0x4CF4D1: the simulation HUD step precedes event processing.
+@@ -3736,7 +3843,14 @@ bool GameServer::enterVehicle(world::IPlayer* player, world::IObject* object, bo
      if (oldPco)
          oldPco->onEnter(object);                                           // ipco +0x28
  
@@ -5622,7 +5675,7 @@ index e0a89056..343c874e 100644
  {
      void* frames[64];
 diff --git a/Code/BF2/Game/Main/BF2Engine.cpp b/Code/BF2/Game/Main/BF2Engine.cpp
-index 2dfdc7c5..11f11e59 100644
+index 2dfdc7c5..4075d0d2 100644
 --- a/Code/BF2/Game/Main/BF2Engine.cpp
 +++ b/Code/BF2/Game/Main/BF2Engine.cpp
 @@ -3,6 +3,9 @@
@@ -5645,7 +5698,19 @@ index 2dfdc7c5..11f11e59 100644
  #include "../Objects/IObjectTemplate.h"     // [TEMP] BF2_PLAY_TRACE: the vehicle template name
  #include "../Objects/ICameraObject.h"       // mainLoop's held camera: getCamera / setInterpolatedMode
  #if !DEDICATED
-@@ -244,6 +249,7 @@ namespace io { extern OldConsole* mainConsole; }
+@@ -138,6 +143,11 @@ void pcreCreditNotice();
+ void pmeCreditNotice();
+ void zlibCreditNotice();
+ 
++#if defined(BF2_GFX_GLES)
++extern double bf2PerfMs[8];            // gles/GlesBridge.cpp: milliseconds for the log's [perf] line
++extern unsigned bf2PerfSteps;
++#endif
++
+ namespace dice {
+ namespace hfe {
+ 
+@@ -244,6 +254,7 @@ namespace io { extern OldConsole* mainConsole; }
  
  //  = _ZN4dice3hfe5world13objectManagerE (attested).
  // objectTemplateManager is used by shutdown() through vtable +0x38, loaded at 0x8131D94.
@@ -5653,7 +5718,7 @@ index 2dfdc7c5..11f11e59 100644
  namespace world { extern ObjectManager* objectManager; }
  namespace world { extern ObjectTemplateManager* objectTemplateManager; }
  
-@@ -406,6 +412,22 @@ void playTraceTick()
+@@ -406,6 +417,22 @@ void playTraceTick()
          std::fflush(stderr);
          return;
      }
@@ -5676,7 +5741,40 @@ index 2dfdc7c5..11f11e59 100644
      const char* vehicleName = "-";
      float pos[3] = { 0, 0, 0 };
      if (world::IObject* vehicle = player->getVehicle())
-@@ -804,6 +826,21 @@ bool BF2Engine::init(const std::string& commandLine)
+@@ -441,7 +468,11 @@ static double s_sum[Count], s_frameMax, s_frameSum;
+ static int    s_frames, s_ticks;
+ inline bool armed()
+ {
+-    if (s_armed < 0) s_armed = (std::getenv("BF2_FRAME_TRACE") ? 1 : 0) | (bf2hitch::enabled() ? 2 : 0);
++    if (s_armed < 0) s_armed = (std::getenv("BF2_FRAME_TRACE") ? 1 : 0) | (bf2hitch::enabled() ? 2 : 0)
++#if defined(BF2_GFX_GLES)
++        | 4                            // [CHOSEN, not recovered] Android port: the log's [perf] line
++#endif
++        ;
+     return s_armed != 0;
+ }
+ inline void begin()
+@@ -457,6 +488,9 @@ inline void mark(Section s)
+     const double ms = std::chrono::duration<double, std::milli>(now - s_mark).count();
+     s_sum[s] += ms;
+     if (s_armed & 2) bf2hitch::section(s, ms);
++#if defined(BF2_GFX_GLES)
++    ::bf2PerfMs[s] += ms;
++#endif
+     s_mark = now;
+ }
+ inline void end(int ticks, bool inGame)
+@@ -464,6 +498,9 @@ inline void end(int ticks, bool inGame)
+     if (!armed()) return;
+     mark(Tail);
+     if (s_armed & 2) bf2hitch::frame(inGame);
++#if defined(BF2_GFX_GLES)
++    ::bf2PerfSteps += static_cast<unsigned>(ticks);
++#endif
+     if (!(s_armed & 1)) return;
+     const double ms = std::chrono::duration<double, std::milli>(s_mark - s_frameStart).count();
+     s_frameSum += ms;
+@@ -804,6 +841,21 @@ bool BF2Engine::init(const std::string& commandLine)
      bf2Console     = new BF2Console();                  // operator new(8)    ==  8 bytes
      if (isDedicated())                                  // BF2.exe 0x40C190: `if (sub_440510()) lockFPS = 60` - the
          lockFPS = 60;                                   //   dedicated images keep the unconditional store
@@ -5698,7 +5796,7 @@ index 2dfdc7c5..11f11e59 100644
  
      // Clients without a debugger clear the ignore-asserts flag. Dedicated images
      // still query debugger presence even though they do not perform that store.
-@@ -1587,6 +1624,12 @@ void BF2Engine::shutdownGame(bool activateMenuAfter)   // bool from BF2.exe 0x40
+@@ -1587,6 +1639,12 @@ void BF2Engine::shutdownGame(bool activateMenuAfter)   // bool from BF2.exe 0x40
      settings->boolSet("MNCommandLine", false);                       // vptr+0x54
      mapList->clear(false);
      mapList->save();
@@ -5711,7 +5809,7 @@ index 2dfdc7c5..11f11e59 100644
      if (activateMenuAfter && !quitNextFrameFlag && !byte51)
          activateMenu(0);
  #endif
-@@ -1652,7 +1695,14 @@ bool BF2Engine::startGame(bool noAutoJoin, bool startFromMenu)   // 2nd bool fro
+@@ -1652,7 +1710,14 @@ bool BF2Engine::startGame(bool noAutoJoin, bool startFromMenu)   // 2nd bool fro
              if (name != "")
              {
                  IBase* lpm = classManager->getSingleton("LocalProfileManager");
@@ -5727,7 +5825,7 @@ index 2dfdc7c5..11f11e59 100644
                  {
                      activateMenu(0);
                      return false;
-@@ -1785,6 +1835,10 @@ bool BF2Engine::startGame(bool noAutoJoin, bool startFromMenu)   // 2nd bool fro
+@@ -1785,6 +1850,10 @@ bool BF2Engine::startGame(bool noAutoJoin, bool startFromMenu)   // 2nd bool fro
  
          // Join uses a five-second timeout; only result 1 indicates success.
          const int joinResult = gameClient->joinServer(joinAddress, port, password, 5.0f, clPunkBuster);
@@ -5738,7 +5836,7 @@ index 2dfdc7c5..11f11e59 100644
          if (joinResult == 1)
          {
  #if !DEDICATED
-@@ -2180,6 +2234,17 @@ bool BF2Engine::mainLoop()
+@@ -2180,6 +2249,17 @@ bool BF2Engine::mainLoop()
                                                                      //   BF2.exe 0x40CA80 adds the client short-circuit
      {
          double target = frameStartWallClock + preferredFrameTime - lastWallDelta;
@@ -5756,7 +5854,7 @@ index 2dfdc7c5..11f11e59 100644
          while (target > wallNow)                                    //  (jbe exits)
              wallNow = g_system->getWallClockTime();                 //  vcall +0x1C
      }
-@@ -2429,6 +2494,7 @@ bool BF2Engine::mainLoop()
+@@ -2429,6 +2509,7 @@ bool BF2Engine::mainLoop()
  
          // ..0x81378D2. Both types and slots are now recovered: this is the live
          // PlayerManager list (not a copy), and IPlayer +0x34 is handleFrameUpdate(float).
@@ -5764,7 +5862,7 @@ index 2dfdc7c5..11f11e59 100644
          const std::list<world::IPlayer*>& players = world::playerManager->getPlayers();
          for (std::list<world::IPlayer*>::const_iterator it = players.begin();
               it != players.end(); ++it)
-@@ -2725,6 +2791,29 @@ bool BF2Engine::filterGameInput(io::GameInput& input)
+@@ -2725,6 +2806,29 @@ bool BF2Engine::filterGameInput(io::GameInput& input)
              if (settings->boolGet("GSMenu", false) == true && heldLongEnough)   // vptr+0x50
                  showMenu = true;
          }
@@ -5794,7 +5892,7 @@ index 2dfdc7c5..11f11e59 100644
          if (showMenu)
          {
              hudManager->setMenuLoading(true);
-@@ -2883,6 +2972,16 @@ bool BF2Engine::joinServer(const std::string& address, int /*port - taken and ne
+@@ -2883,6 +2987,16 @@ bool BF2Engine::joinServer(const std::string& address, int /*port - taken and ne
      // names), and startGame runs the client branch. On failure the menu comes back.
      if (isDedicated())
          return false;
@@ -5811,7 +5909,7 @@ index 2dfdc7c5..11f11e59 100644
      bool needLogin = false;
      if (!isDedicated() && !settings->boolGet("GSDeveloper", false))
          needLogin = true;
-@@ -2890,8 +2989,14 @@ bool BF2Engine::joinServer(const std::string& address, int /*port - taken and ne
+@@ -2890,8 +3004,14 @@ bool BF2Engine::joinServer(const std::string& address, int /*port - taken and ne
      {
          IBase* lpm = classManager->getSingleton("LocalProfileManager");
          if (!static_cast<ILocalProfileManager*>(lpm)->getCurrentProfile())
@@ -5826,7 +5924,7 @@ index 2dfdc7c5..11f11e59 100644
      shutdownGame(false);
      deactivateMenu();
      settings->boolSet("GSIsServer", false);                 // vptr+0x54
-@@ -2902,10 +3007,18 @@ bool BF2Engine::joinServer(const std::string& address, int /*port - taken and ne
+@@ -2902,10 +3022,18 @@ bool BF2Engine::joinServer(const std::string& address, int /*port - taken and ne
          if (host)
              host->setJoinAddress(address);                  // +0x254
          std::string password = host->getJoinPassword();     // +0x180, unguarded in the binary
@@ -5845,7 +5943,7 @@ index 2dfdc7c5..11f11e59 100644
      if (!ok)
          activateMenu(0);
      return ok;
-@@ -3211,7 +3324,15 @@ void BF2Engine::renderMenu(int renderTicks, float renderDt, double wallDelta, bo
+@@ -3211,7 +3339,15 @@ void BF2Engine::renderMenu(int renderTicks, float renderDt, double wallDelta, bo
          case 2:  quitNextFrameFlag = true; break;
          case 3:  joinServer(event.args[0], 0); break;
          case 4:  startMission(event.args[0], event.args[1]); break;
@@ -5891,6 +5989,28 @@ index 2c2c3e82..b282c7c4 100644
      }
  }
  
+diff --git a/Code/BF2/Game/Main/BF2Render.cpp b/Code/BF2/Game/Main/BF2Render.cpp
+index 5a1342e6..3136997e 100644
+--- a/Code/BF2/Game/Main/BF2Render.cpp
++++ b/Code/BF2/Game/Main/BF2Render.cpp
+@@ -348,7 +348,16 @@ bool BF2Render::render(double frameTime, DemoRecorder* recorder)
+     const std::string viewDistanceName("GSViewDistance");
+     IVideoOptions* videoOptions = m_renderer->getVideoOptions();    // +0x74, before the settings read
+     const int& viewDistance = settings->intGet(viewDistanceName, viewDistanceDefault);
+-    const float farPlane = videoOptions->getViewDistanceScale() * viewDistance;
++    float farPlane = videoOptions->getViewDistanceScale() * viewDistance;
++#if defined(BF2_GFX_GLES)
++    // [CHOSEN, not recovered] Android port: below the game's own least view distance (half the map's; the launcher's
++    // Ultra low) a small map keeps up to 150 m, or half of its own view if that is less.
++    if (videoOptions->getViewDistanceScale() < 0.5f)
++    {
++        const float half = 0.5f * viewDistance, least = half < 150.0f ? half : 150.0f;
++        if (farPlane < least) farPlane = least;
++    }
++#endif
+     m_renderer->getRenderView()->setFarPlane(farPlane);             // +0x38
+ 
+     // : ordinarily one pass. A demo carrying the VTune flag suspends the profiler around
 diff --git a/Code/BF2/Game/MapList.cpp b/Code/BF2/Game/MapList.cpp
 index fe256625..dbef6cff 100644
 --- a/Code/BF2/Game/MapList.cpp
@@ -7141,7 +7261,7 @@ index d62ceb21..273fc719 100644
  
      Py_INCREF(Py_None);
 diff --git a/Code/BF2/Game/VideoSettings.cpp b/Code/BF2/Game/VideoSettings.cpp
-index d63539f7..1422bed1 100644
+index d63539f7..fb85a8d4 100644
 --- a/Code/BF2/Game/VideoSettings.cpp
 +++ b/Code/BF2/Game/VideoSettings.cpp
 @@ -11,6 +11,7 @@
@@ -7186,7 +7306,7 @@ index d63539f7..1422bed1 100644
 +    if (scheme && distance && std::atoi(scheme) == m_pending.videoOptionScheme)
 +    {
 +        const float scale = static_cast<float>(std::atof(distance));
-+        if (scale >= 0.5f && scale <= 1.0f)
++        if (scale >= 0.35f && scale <= 1.0f)
 +            options->setViewDistanceScale(scale);
 +    }
 +#endif
@@ -11337,6 +11457,24 @@ index 0792bd68..e6155fc1 100644
  #if defined(__APPLE__)
      std::uint32_t size = 0;
      _NSGetExecutablePath(0, &size);
+diff --git a/Code/BF2/RendDX9/BF2Render.cpp b/Code/BF2/RendDX9/BF2Render.cpp
+index c08301b8..598212d6 100644
+--- a/Code/BF2/RendDX9/BF2Render.cpp
++++ b/Code/BF2/RendDX9/BF2Render.cpp
+@@ -3536,6 +3536,13 @@ void rendererPresentHemiResult()
+     static_cast<Renderer*>(g_rendererBase)->present(2u);
+ }
+ 
++// [CHOSEN, not recovered] Android port: see RendDX9Base.h.
++bool ultraLowGraphics()
++{
++    static const bool on = [] { const char* const v = std::getenv("BF2_ULTRA_LOW"); return v && v[0] == '1'; }();
++    return on;
++}
++
+ float rendererSwapMinCullDistance(float value)
+ {
+     // Host ObjectManager PE +0xBC getter, then +0xB8 setter. Both signatures/order are attested in
 diff --git a/Code/BF2/RendDX9/Effect.cpp b/Code/BF2/RendDX9/Effect.cpp
 index ba69f5ec..d5bc8261 100644
 --- a/Code/BF2/RendDX9/Effect.cpp
@@ -11396,6 +11534,39 @@ index ba69f5ec..d5bc8261 100644
          return effect; // PE ignores D3DXCreateEffect's HRESULT and returns its output pointer.
      }
  
+diff --git a/Code/BF2/RendDX9/PostProductionFrameWork.cpp b/Code/BF2/RendDX9/PostProductionFrameWork.cpp
+index 57150a77..97be4281 100644
+--- a/Code/BF2/RendDX9/PostProductionFrameWork.cpp
++++ b/Code/BF2/RendDX9/PostProductionFrameWork.cpp
+@@ -1323,13 +1323,25 @@ void postProductionUpdateFog(float underwaterDepth)
+ 
+         float range[4];
+ #if !defined(_MSC_VER)
++        float start = F<0x34>(o), end = F<0x38>(o);
++        // [CHOSEN, not recovered] Android port: the map's fog does not know the view distance setting. Ultra low's view
++        // is short enough to end in front of it, so there the fog ends with the view.
++        if (ultraLowGraphics())
++        {
++            const float farPlane = rendererGetRenderViewDup()->getFarPlane();
++            if (farPlane > 1.0f && end > farPlane)
++            {
++                if (start > 0.0f) start *= farPlane / end;
++                end = farPlane;
++            }
++        }
+         // [CHOSEN, not recovered] PE 0x1004FF15 spills the reciprocal before these products.
+         const float s = bf2x87::store(bf2x87::div(bf2x87::wide(1.0f),
+-            bf2x87::sub(bf2x87::wide(F<0x38>(o)), bf2x87::wide(F<0x34>(o)))));
++            bf2x87::sub(bf2x87::wide(end), bf2x87::wide(start))));
+         range[0] = s;
+         range[1] = bf2x87::store(-bf2x87::mul(bf2x87::wide(s), bf2x87::wide(F<0x3C>(o))));
+-        range[2] = bf2x87::store(-bf2x87::mul(bf2x87::wide(s), bf2x87::wide(F<0x34>(o))));
+-        range[3] = bf2x87::store(bf2x87::mul(bf2x87::wide(s), bf2x87::wide(F<0x38>(o))));
++        range[2] = bf2x87::store(-bf2x87::mul(bf2x87::wide(s), bf2x87::wide(start)));
++        range[3] = bf2x87::store(bf2x87::mul(bf2x87::wide(s), bf2x87::wide(end)));
+ #else
+         const float s = 1.0f / (F<0x38>(o) - F<0x34>(o));      // 1 / (end - start)
+         range[0] = s;
 diff --git a/Code/BF2/RendDX9/Ra/EffectManager.cpp b/Code/BF2/RendDX9/Ra/EffectManager.cpp
 index c0345c27..ed70bc67 100644
 --- a/Code/BF2/RendDX9/Ra/EffectManager.cpp
@@ -11489,6 +11660,20 @@ index 9ffef8a1..8fca95dd 100644
  
      // Elements are borrowed pointers, so emptying the vector releases nothing else.
      m_requiredVertexElements.clear();
+diff --git a/Code/BF2/RendDX9/RendDX9Base.h b/Code/BF2/RendDX9/RendDX9Base.h
+index bdb53d5c..8a1a247f 100644
+--- a/Code/BF2/RendDX9/RendDX9Base.h
++++ b/Code/BF2/RendDX9/RendDX9Base.h
+@@ -709,6 +709,9 @@ void rendererSetHemiRoadPass(bool enabled);
+ void rendererRenderHemiFrame();
+ void rendererPresentHemiResult();
+ float rendererSwapMinCullDistance(float value);
++// [CHOSEN, not recovered] Android port: the launcher's Ultra low preset (BF2_ULTRA_LOW=1), below the game's own Low:
++// small and far objects are left out sooner, no grass, fewer particles and a closer fog (VideoOptions.cpp).
++bool ultraLowGraphics();
+ void rendererCaptureHemiState(HemiRenderState& state);
+ void rendererApplyHemiState();
+ void rendererRestoreHemiState(const HemiRenderState& state);
 diff --git a/Code/BF2/RendDX9/RendDX9Math.h b/Code/BF2/RendDX9/RendDX9Math.h
 index 34d7d982..07f8c3e9 100644
 --- a/Code/BF2/RendDX9/RendDX9Math.h
@@ -11674,18 +11859,75 @@ index b45970b7..c51f94a6 100644
          }
      }
 diff --git a/Code/BF2/RendDX9/VideoOptions.cpp b/Code/BF2/RendDX9/VideoOptions.cpp
-index 9e7a3155..16cd6af4 100644
+index 9e7a3155..ae488194 100644
 --- a/Code/BF2/RendDX9/VideoOptions.cpp
 +++ b/Code/BF2/RendDX9/VideoOptions.cpp
-@@ -1961,6 +1961,11 @@ void videoOptionsInitialize(void* base)
+@@ -405,6 +405,7 @@ namespace {
+ // game is loaded.
+ void videoOptionsApplyCore(VideoOptions* vo)
+ {
++    const bool ultraLow = ::dice::hfe::dx9rend::ultraLowGraphics();
+     void* const renderer = ::dice::hfe::dx9rend::g_Renderer;
+ 
+     // index 6: the mip level
+@@ -501,6 +502,7 @@ void videoOptionsApplyCore(VideoOptions* vo)
+     // read unguarded once the terrain exists) and its low-quality mode (Terrain::setLowQuality, PE
+     // 0x100DF130; calls at 0x1000FFC3, 0x1000FF54, 0x1000FEE4 for qualities 1, 2, 3).
+     ::dice::hfe::geom::Terrain* const qualityTerrain = ::dice::hfe::geom::terrain();
++    if (undergrowth && ultraLow) undergrowth->setEnabled(wanted0 != 1);   // no grass; back when the player raises the row
+     if (wanted0 == 1)
+     {
+         if (qualityTerrain)
+@@ -572,6 +574,18 @@ void videoOptionsApplyCore(VideoOptions* vo)
+         }
+         // Apply the exact 0.4 fog setting.
+         if (fogObject) fogObject->setQualityScale(0.4f);                // OverGrowth +0xF4
++        if (ultraLow)
++        {
++            // An object is drawn up to its radius times this constant (times a fixed factor), at least up to the
++            // minimum distance. Soldiers and vehicles have a constant of their own (1732), which stays.
++            if (renderer)
++            {
++                writeRendererFloat(renderer, 1728, 4.0f);
++                writeRendererFloat(renderer, 1736, 30.0f);
++                writeRendererFloat(renderer, 2124, 0.35f);
++            }
++            if (fogObject) fogObject->setQualityScale(0.25f);
++        }
+     }
+     else if (wanted1 == 2)
+     {
+@@ -660,7 +674,10 @@ void videoOptionsApplyCore(VideoOptions* vo)
+             { 1.00f, 1000, 700, 600, { 0.40f, 0.55f, 0.70f },
+               { 0.30f, 0.60f, 1.00f }, 0.40f, 0.85f, 0, 3, 2 }
+         };
+-        particles->applySettings(&s_particleProfiles[vo->quality[5]]);
++        static const ::dice::hfe::geom::ParticleSystemSettings s_ultraLowParticles =
++            { 0.35f,  180, 180, 180, { 0.40f, 0.55f, 0.70f },
++              { 0.20f, 0.45f, 0.75f }, 0.20f, 0.70f, 2, 1, 0 };
++        particles->applySettings(ultraLow && vo->quality[5] == 1 ? &s_ultraLowParticles : &s_particleProfiles[vo->quality[5]]);
+     }
+     // Retail stores the decals-enabled byte at DecalManager +0x2A6; the native layout moves it.
+     if (decals)
+@@ -1164,7 +1181,8 @@ videoOptions_getDynamicOption(void* self RD9_THUNK_EDX, int index)
+ void RD9_THUNK videoOptions_setViewDistanceScale(void* self RD9_THUNK_EDX, float value)
+ {
+     float v = value;
+-    if (v < 0.5f)      v = 0.5f;
++    const float least = ::dice::hfe::dx9rend::ultraLowGraphics() ? 0.35f : 0.5f;
++    if (v < least)     v = least;
+     else if (v > 1.0f) v = 1.0f;
+     static_cast<VideoOptions*>(self)->dynFloat = v;
+ }
+@@ -1961,6 +1979,11 @@ void videoOptionsInitialize(void* base)
      vo->windowSizeX    = readIntSetting("GSWindowSizeX",   0);
      vo->windowSizeY    = readIntSetting("GSWindowSizeY",   0);
      vo->skipMipLevels  = readIntSetting("GSSkipMipLevels", -1);
 +    // [CHOSEN, not recovered] Android port: the launcher's texture detail (BF2_SKIP_MIP_LEVELS, 0 full
-+    // size .. 2 quarter) drives the skipped mip levels like GSSkipMipLevels: a phone has no S3TC, so
++    // size .. 4 a sixteenth) drives the skipped mip levels like GSSkipMipLevels: a phone has no S3TC, so
 +    // textures are unpacked and a level's textures at full size do not fit in its memory.
 +    if (const char* skip = std::getenv("BF2_SKIP_MIP_LEVELS"))
-+        if (skip[0] >= '0' && skip[0] <= '3' && !skip[1]) vo->skipMipLevels = skip[0] - '0';
++        if (skip[0] >= '0' && skip[0] <= '4' && !skip[1]) vo->skipMipLevels = skip[0] - '0';
      vo->refreshHz      = readIntSetting("GSRefresh",       0);
  
      // The five rows, written in the body's own interleaved order but laid out here by row because

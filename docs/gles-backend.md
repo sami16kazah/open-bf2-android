@@ -139,7 +139,25 @@ Measured with a sampling profiler on the PC build (Project Reality, Gaza, 48 bot
   (`UndergrowthSystemRender.cpp`); script searches for objects use a list kept until an object is made or removed
   (`py/Objects.cpp`) instead of a sorted copy of all objects per search.
 
-`[GLES] [perf]` in the log sums up every 10 seconds.
+`[GLES] [perf]` in the log sums up every 10 seconds. Its end splits a frame: `battle` (the fixed 30 steps a second, and how many of them
+one frame carries), `bots` (the AI library's part of the battle), `scripts`, `objects` and `picture`.
+
+What the logs of players' phones say (December 2026, Very low): the processor is the limit. A Galaxy A25 on a 64-player map takes
+about 15 ms and 23 ms more for each 1000 draws; a Mediatek MT6835 with 48 bots 83 ms at only 430 draws. The battle's steps
+are fixed in time, so below 30 fps a frame carries more than one: frame = picture / (1 - 30 x step), and a cheaper step gains
+more than its share.
+
+- Direct calls: every function of the client is exported (default visibility), and the linker sent 278,000 of its 340,000 direct
+  calls through the table for calls between libraries (PLT), and its own globals through the GOT. `-Wl,-Bsymbolic`
+  (`tools/build_apk.sh`) binds them at link time. The libraries share no engine symbols; client and Python each keep the zlib they
+  already used.
+- Ultra low (`BF2_ULTRA_LOW=1`, `VideoOptions.cpp`), below the game's own Low: the object cull constant 4 instead of 6 (drawn
+  up to about 22 times its radius instead of 34) with at least 30 m instead of 40, the constant for soldiers and
+  vehicles unchanged, mesh detail distance 0.35 instead of 0.5, trees 0.25 instead of 0.4, no grass, fewer particles, view distance
+  0.35 (`BF2Render.cpp` keeps 150 m, or half the map's own view if that is less), the map's fog pulled in to the view
+  (`PostProductionFrameWork.cpp`), textures at a sixteenth, and 0.6 of the bots' time allowance (`AIMain::action`: the AI
+  gets a fixed share of each step and continues with the next bots in the next one). Counted from five maps' object lists, 35-43 %
+  fewer objects than Very low on four and 15 % on Sharqi. Played on a Galaxy A25; the frame rates were not recorded.
 
 ## Status
 

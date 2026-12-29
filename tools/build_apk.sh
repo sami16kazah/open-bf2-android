@@ -23,6 +23,8 @@ BUILD_CODE=$(( ($(date -u +%s) - $(date -u -d 2026-01-01 +%s)) / 60 ))
   TC=$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake
   P=/w/out/android/prefix
   DXVK=$(cd "$(dirname "$(find /w/out/deps/dxvk -type d -name dxvk -path "*include*" | head -1)")/.." && pwd)
+  # -Bsymbolic: a library calls its own functions directly, not through its table for calls between libraries (four of
+  # five calls in the client went that way)
   # build <directory> <targets> [more options]
   build() {
     local dir=$1 targets=$2; shift 2
@@ -30,6 +32,7 @@ BUILD_CODE=$(( ($(date -u +%s) - $(date -u -d 2026-01-01 +%s)) / 60 ))
         -DCMAKE_TOOLCHAIN_FILE=$TC -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-$API \
         -DANDROID_STL=c++_shared -DANDROID_DISABLE_FORMAT_STRING_CHECKS=ON \
         -DBF2_FRONTIER_DEFAULT_CONTINUE=ON \
+        -DCMAKE_SHARED_LINKER_FLAGS=-Wl,-Bsymbolic \
         -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTING=OFF -DCMAKE_FIND_ROOT_PATH=$P \
         -DBF2_LINUX_CLIENT=ON -DBF2_LINUX_GLES=ON -DBF2_GLES_DIR=/w/gles -DBF2_NAVMESH_DIR=/w/navmesh -DBF2_ANDROID_COMPAT_DIR=/w/android/compat \
         -DBF2_ANDROID_SOURCES=/w/android/jni/AndroidJni.cpp \
