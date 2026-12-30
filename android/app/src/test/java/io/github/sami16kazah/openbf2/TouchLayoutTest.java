@@ -42,6 +42,7 @@ public final class TouchLayoutTest {
         run("13 pedals", TouchLayoutTest::pedals);
         run("14 helpers", TouchLayoutTest::helpers);
         run("15 identity sanity", TouchLayoutTest::identities);
+        run("16 move stick", TouchLayoutTest::moveStick);
         System.out.println(failures == 0 ? "all " + checks + " checks passed" : failures + " of " + checks + " checks FAILED");
         System.exit(failures == 0 ? 0 : 1);
     }
@@ -176,6 +177,10 @@ public final class TouchLayoutTest {
                 "copy all fire#1", "copy all fire#1 x=0.5", "set all fire#1 size=120", "set all +map#1 size=120",
                 "set all fire", "set all", "set", "set all fire size", "set all fire =3",
                 "set all fire size=110 size=120", "set all zzz size=120", "set all null size=120",
+                "opt all move=45", "opt all move=left", "opt all move=middle45", "opt all move=left-45",
+                "opt all move=right45.5", "opt all move=left1000", "opt screen move=left45", "opt menu move=left45",
+                "opt all pedals=3 move=left45", "opt all pedals=1 move=up45", "copy all stick#1 x=0.1 y=0.1",
+                "set screen stick size=120",
         };
         for (String l : lines) {
             TouchLayout m = p(l);
@@ -297,7 +302,8 @@ public final class TouchLayoutTest {
                                     TouchLayout.CELL_NAMES[1 + rnd.nextInt(23)], 1 + rnd.nextInt(5), x, y));
                         break;
                     case 2:
-                        lines.add("opt " + tier + " pedals=" + rnd.nextInt(2));
+                        lines.add("opt " + tier + (rnd.nextBoolean() ? " pedals=" + rnd.nextInt(2) : "")
+                                + (rnd.nextBoolean() ? " move=" + (rnd.nextBoolean() ? "left" : "right") + rnd.nextInt(120) : ""));
                         break;
                     default:
                         StringBuilder b = new StringBuilder("set " + tier + " " + (rnd.nextInt(4) == 0 ? id + "#" + (1 + rnd.nextInt(3)) : id));
@@ -481,7 +487,7 @@ public final class TouchLayoutTest {
             }
         }
         check(compared == 8 * 256 * 4 * 5 * 8 * 5, "compared " + compared + " word combinations with the old situation()");
-        eq(43, TouchLayout.CONTROLS.length, "43 built-in ids");
+        eq(44, TouchLayout.CONTROLS.length, "43 built-in controls and the move stick");
         int menu = 0, screen = 0, play = 0;
         Set<String> ids = new HashSet<>();
         for (String[] c : TouchLayout.CONTROLS) {
@@ -491,7 +497,7 @@ public final class TouchLayoutTest {
             else if (c[1].equals(TouchLayout.PLAY)) play++;
             check(!c[2].isEmpty(), "caption of " + c[0]);
         }
-        check(ids.size() == 43 && menu == 2 && screen == 13 && play == 28, "domains: menu 2, screen 13, play 28");
+        check(ids.size() == 44 && menu == 2 && screen == 13 && play == 29, "domains: menu 2, screen 13, play 29");
         eq(24, TouchLayout.CELL_NAMES.length, "CELL_NAMES 0..23");
         for (int cl = 1; cl < 48; cl++) {
             String a = TouchLayout.cellName(cl);
@@ -1024,5 +1030,91 @@ public final class TouchLayoutTest {
             }
         }
         eq(0, bad, "offsets of 0 and a size of 100 % leave the floats unchanged over 10,000 random sizes");
+    }
+
+    // 16
+    private static String state(TouchLayout.Stick s) {
+        return s.fixed ? String.format(Locale.ROOT, "fixed %.4f %.4f %d", s.x, s.y, s.size) : (s.right ? "right" : "left") + s.area;
+    }
+
+    private static void moveStick() {
+        final float w = 2340, h = 1080;
+        String[] tank = TouchLayout.chain("tank.driver"), foot = TouchLayout.chain("foot.soldier");
+        TouchLayout m = new TouchLayout();
+        TouchLayout.Stick s = m.stick(foot, foot.length);
+        check(!s.fixed && !s.right && s.area == 45 && s.size == 100 && s.tier == null, "the default floats in the left 45 %");
+        check(Math.abs(s.x - 0.17f) < 1e-6f && s.y == 0.70f, "its picture is where it always was");
+        // the default area is the old left zone, to the pixel
+        Random rnd = new Random(16);
+        int bad = 0;
+        for (int i = 0; i < 200000; i++) {
+            float ww = 600 + rnd.nextInt(3400), hh = 360 + rnd.nextInt(1800), x = rnd.nextFloat() * ww, y = rnd.nextFloat() * hh;
+            if (i % 4 == 0) x = Math.round(0.45f * ww);
+            if (s.inArea(x, y, ww, hh) != (x < 0.45f * ww && y > 0.20f * hh)) bad++;
+        }
+        eq(0, bad, "the default area equals the old left zone at 200,000 points");
+
+        // the file
+        m = p("opt all move=right40", "opt jet pedals=1 move=left60", "set tank stick x=0.8 y=0.7 size=130");
+        eq(0, m.skipped(), "nothing skipped");
+        eq(text("set tank stick x=0.8000 y=0.7000 size=130", "opt all move=right40", "opt jet pedals=1 move=left60"), m.write(),
+                "canonical text");
+        eq("right40", state(m.stick(foot, foot.length)), "all: the right 40 %");
+        eq("fixed 0.8000 0.7000 130", state(m.stick(tank, tank.length)), "tanks: fixed");
+        eq("right40", state(m.stick(tank, 1)), "cut at ALL");
+        eq("left60", state(m.stick(TouchLayout.chain("jet.driver"), 3)), "jets: the left 60 %");
+        eq(1, m.pedals(TouchLayout.chain("jet.driver"), 3), "and their pedals");
+        check(m.touches("jet") && m.touches("tank") && !m.touches("foot"), "the marks of changed classes");
+        check(m.setsAt("all", "stick") && !m.setsAt("foot", "stick") && m.setsDeeper(tank, 1, "stick"), "gold and deeper marks");
+        eq("left20", state(p("opt all move=left1").stick(foot, 2)), "1 % -> 20 %");
+        eq("right80", state(p("opt all move=right99").stick(foot, 2)), "99 % -> 80 %");
+        eq("fixed 0.1000 0.5000 100", state(p("set all stick x=0.1 y=0.5", "opt all move=left30").stick(foot, 2)),
+                "a place wins over an area of the same level");
+        eq("left30", state(p("set all stick x=0.1 y=0.5", "opt foot move=left30").stick(foot, 2)),
+                "an area of a deeper level wins over a place");
+        check(!p("set all stick hide=1").resolve(foot, 2, "stick").hide, "the stick cannot be hidden");
+        eq(null, new TouchLayout().addCopy("all", "stick", 0.5f, 0.5f), "nor copied");
+
+        // the editor: drag, FIXED, size
+        m = new TouchLayout();
+        eq(TouchLayout.MOVED, m.moveStick(foot, 0, 0.75f, 0.6f, w, h), "dragged at ALL");
+        eq("fixed 0.7500 0.6000 100", state(m.stick(tank, 3)), "fixed everywhere");
+        eq(120, m.sizeStep(foot, 0, "stick", 20), "size step");
+        eq(TouchLayout.MOVED, m.moveStick(tank, 1, 0.2f, 0.6f, w, h), "another place in tanks");
+        eq("fixed 0.2000 0.6000 120", state(m.stick(tank, 3)), "tanks: their place, the size of ALL");
+        eq(TouchLayout.SNAPPED, m.moveStick(tank, 1, 0.752f, 0.601f, w, h), "dragged onto the place of ALL");
+        check(m.entry("tank", "stick") == null, "tanks set nothing again");
+        check(!m.toggleFixed(tank, 1), "FIXED off in tanks only");
+        eq("left45", state(m.stick(tank, 3)), "tanks float");
+        eq("fixed 0.7500 0.6000 120", state(m.stick(foot, 2)), "on foot it stays");
+        check(m.toggleFixed(tank, 1), "FIXED on again in tanks: where the picture is");
+        eq("fixed 0.1700 0.7000 120", state(m.stick(tank, 3)), "at the picture's place");
+        check(!m.toggleFixed(tank, 1) && !m.toggleFixed(foot, 0), "both off");
+        m.resetControl("tank", "stick");
+        eq("left45", state(m.stick(tank, 3)), "RESET in tanks");
+        m.resetControl("all", "stick");
+        check(m.isEmpty(), "RESET at ALL: nothing is left");
+
+        // the editor: the area
+        m = new TouchLayout();
+        eq("left50", state(m.changeArea(foot, 0, 5, false)), "AREA +");
+        eq("right50", state(m.changeArea(foot, 0, 0, true)), "the other side");
+        for (int i = 0; i < 12; i++) m.changeArea(foot, 0, 5, false);
+        eq("right80", state(m.stick(foot, 2)), "at most 80 %");
+        for (int i = 0; i < 20; i++) m.changeArea(foot, 0, -5, false);
+        eq("right20", state(m.stick(foot, 2)), "at least 20 %");
+        eq("right25", state(m.changeArea(tank, 1, 5, false)), "tanks: 25 %");
+        eq("right20", state(m.changeArea(tank, 1, -5, false)), "tanks: back to what ALL says");
+        eq(text("opt all move=right20"), m.write(), "tanks set nothing again");
+        m.changeArea(foot, 0, 25, true);
+        check(m.isEmpty(), "back to the default: nothing is stored: " + m.write());
+        eq("left45", state(m.changeArea(TouchLayout.chain("screen.spawn"), 0, 5, false)), "screens have no move area");
+        eq(TouchLayout.REFUSED, m.moveStick(TouchLayout.chain("menu"), 0, 0.5f, 0.5f, w, h), "nor a stick");
+        m = p("opt all move=left60", "opt tank pedals=1 move=left30");
+        eq("3 records: 0 places, 0 sizes, 0 hidden, 0 copies, 0 added, 1 pedal options, 2 move areas", m.summary(), "summary");
+        m.resetTier("tank");
+        eq(text("opt all move=left60"), m.write(), "RESET of a level");
+        m.resetAll();
+        check(m.isEmpty(), "RESET EVERYTHING");
     }
 }

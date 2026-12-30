@@ -669,3 +669,17 @@ more than its share.
       "abort message" since Android 10), what memory the bad address is in, the registers, whether the stack was full, and the stacks of
       the other threads. One thread reports while others that crash wait; before, two at once wrote into each other. The lines
       the inbox sorts crashes by are unchanged.
+- [x] A bot's step that its vehicle type may not do ended the game (2026-12-30, from crash log EEJ9JK: RUSmarines, Strike at Karkand with 34 bots,
+      after 17 minutes; checked with tools/test_bot_step.sh, not with the mod): "S. Strandberg 28 lod level 0 cannot interpret (29) 29". 29 is
+      ICChangeVehicle, and AIBehaviours.ai says per type what a bot may do. In Battlefield 2's file only wounded bots (ManDown) lack
+      it. Whether RUSmarines' own file leaves it out for a vehicle, or a plan outlived a change of type, the log does not say.
+      `BAPInterpreter::execute` now refuses the step as retail's code after the message does: the plan is dropped and the bot chooses
+      another one. The line "[AI] ... may not do step ... as equipment type N" names the type for the next log.
+- [x] The move stick in EDIT HUD (2026-12-30, asked for in issue 17; not tried on a phone yet). It is the control `stick`
+      in files/touch-layout.txt, but no Btn: `set <level> stick x= y= size=` fixes it, `opt <level> move=left45` or
+      `move=right60` gives the floating stick its area (20-80 % of the width). The most specific level that sets either
+      decides (TouchLayout.stick); a place wins over an area of the same level. A fixed stick takes touches up to 1.5
+      of its radii from its centre and its base does not follow the thumb; the rest of the screen aims. An area on the
+      right leaves BF2's minimap its tap. Older apps skip the new lines and keep the rest of the file.
+      Checked on the PC: TouchLayoutTest; simulated fingers on the real FpsPad; and with no layout set, 300 random
+      sessions (20,600 touches) sent exactly the same keys and mouse moves as the code before it.

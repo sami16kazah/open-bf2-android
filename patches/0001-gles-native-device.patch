@@ -2273,6 +2273,83 @@ index 05f81671..2fc755a0 100644
      // Offsets describe the original 32-byte ELF object; STL layouts vary by compiler.
  
      // One quad-tree/cluster-graph pointer pair per island; each original x86 pair is eight bytes.
+diff --git a/Code/BF2/AI/AIDLL/AI/AIPlanInterpreter/BAPInterpreter.cpp b/Code/BF2/AI/AIDLL/AI/AIPlanInterpreter/BAPInterpreter.cpp
+index bfbcb33c..992685e1 100644
+--- a/Code/BF2/AI/AIDLL/AI/AIPlanInterpreter/BAPInterpreter.cpp
++++ b/Code/BF2/AI/AIDLL/AI/AIPlanInterpreter/BAPInterpreter.cpp
+@@ -10,8 +10,14 @@
+ #include "../AIBotActionPlan/BotScript.h"
+ #include "../AIBot/BotMain.h"
+ #include "../AIBotActionPlan/BAPStatement.h"
+-#include "../../../../Core/Debug.h"
+-
++#include "../AIKnowledge/IPIUnit.h"
++#include "../AIKnowledge/Information.h"
++#include "../Main/AIGuardLog.h"
++#include "../Main/AIStreamOperators.h"
++#include "../Main/InformationManager.h"
++
++#include <cstdio>
++#include <sstream>
+ #include <string>
+ 
+ namespace dice {
+@@ -56,13 +62,35 @@ BAPInterpreter::~BAPInterpreter()
+     m_active = 0;
+ }
+ 
++namespace {
++
++// [CHOSEN, not recovered] port: names what a refused step needs to be explained: the step, and the bot's equipment type,
++// whose interpreter (AIBehaviours.ai) lacks it. The first 5 and then every 100th are logged.
++void reportRefusedStep(Bot* bot, BAPStatementType type, BotLodLevel lod)
++{
++    static unsigned int hits = 0;
++    if (!guardlog::count(hits))
++        return;
++    Information* const equipment = informationManager->getInformation(bot->getCurrentEquipment());
++    IPIUnit* const unit = equipment ? equipment->getUnit() : 0;
++    std::ostringstream step;
++    step << type;
++    std::fprintf(stderr, "[AI] %s (bot %u) may not do step %s (%d) as equipment type %d%s, LOD %d: it drops its plan (%u so far)\n",
++                 bot->getName().c_str(), static_cast<unsigned int>(bot->getBotId()), step.str().c_str(),
++                 static_cast<int>(type), unit ? unit->getEquipmentType() : -1, bot->getManDown() ? ", wounded" : "",
++                 static_cast<int>(lod), hits);
++    std::fflush(stderr);
++}
++
++} // namespace
++
+ // ELF 0x2A99D0 (209 instructions).
+ // 1. A bot that has just spawned (Bot +0x118) interprets nothing this tick: ok, not finished.
+ // 2. Otherwise the statement type (BotScript* treated as BAPStatement, getId +0x10) and the bot's
+ //    LOD (+0xC) select the active bit; with it set, the registered entry runs, or without an entry
+ //    the statement's own execute (slot 0). The callee's result is returned.
+-// 3. A type that is not active at that LOD is an Error-level diagnostic (which aborts), then
+-//    ok = false, finished = true, return 0.
++// 3. A type that is not active at that LOD is an Error-level diagnostic (which aborts; here only a log
++//    line), then ok = false, finished = true, return 0.
+ bool BAPInterpreter::execute(BotScript* script, Bot* bot, bool& ok, bool& finished)
+ {
+     if (bot->isJustSpawned())
+@@ -86,13 +114,10 @@ bool BAPInterpreter::execute(BotScript* script, Bot* bot, bool& ok, bool& finish
+ 
+     // Retail: Debug(6, "AI/AIDLL/AI/AIPlanInterpreter/BAPInterpreter.cpp", 154, "") << getName()
+     // << " " << getBotId() << " lod level " << lod << " cannot interpret \n" << " (" << type << ") "
+-    // << type << "." with operator<<(ostream&, BotLodLevel) 0x3C78B0 and (ostream&, BAPStatementType)
+-    // 0x3C7D90 (Main/AIStreamOperators.cpp, not in the tree yet; requested from ai-main). Until those
+-    // exist the two enums print as numbers. [CHOSEN, not recovered] [RETIRE-WHEN: ai-stream-operators]
+-    Debug(DebugTypeError, __FILE__, __LINE__, "")
+-        << bot->getName() << " " << static_cast<unsigned long>(bot->getBotId()) << " lod level "
+-        << static_cast<int>(lod) << " cannot interpret \n" << " (" << static_cast<int>(type) << ") "
+-        << static_cast<int>(type) << ".";
++    // << type << ".", which ends the game. [CHOSEN, not recovered] port: the step is refused and logged; the
++    // failed step makes the bot drop its plan (BotMain::planExecution) and choose another one. Seen on a phone:
++    // ICChangeVehicle, mod RUSmarines.
++    reportRefusedStep(bot, type, lod);
+ 
+     finished = true;
+     ok = false;
 diff --git a/Code/BF2/AI/AIDLL/AI/AIPlanInterpreter/CarControl.cpp b/Code/BF2/AI/AIDLL/AI/AIPlanInterpreter/CarControl.cpp
 index 659a5f42..ce401895 100644
 --- a/Code/BF2/AI/AIDLL/AI/AIPlanInterpreter/CarControl.cpp

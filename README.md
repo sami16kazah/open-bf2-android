@@ -31,6 +31,14 @@ without crashing, including the whole-map 64-player layers of community packs. T
   original map files are added (see [Online play](#online-play-openspy-bf2hub)).
 - Other mods added with the launcher's Add mods (Desert Conflict Xtended, Alpha Project, AIX 2.0).
 
+New in [v261230.2](https://github.com/sami16kazah/open-bf2-android/releases/tag/v261230.2), checked on a PC but not on a phone yet:
+
+- **The move stick can be moved.** MORE > EDIT HUD, tap the stick: drag it anywhere and it stays there, with a size of its own; or let
+  it float and set how much of the screen moves you (20 to 80 %) and on which side, left or right. If you change nothing, the
+  controls stay as they were.
+- **A bot that gets an order its vehicle does not allow no longer ends the game** (from a crash log, RUSmarines). It drops the order
+  and picks another.
+
 New in [v261230](https://github.com/sami16kazah/open-bf2-android/releases/tag/v261230), fixes from the newest crash logs, checked on
 a PC but not on a phone yet:
 
@@ -346,7 +354,8 @@ How it works: [docs/bot-navigation.md](docs/bot-navigation.md).
   map packs add it to some of them.
 - <a id="touch-controls"></a>Touch controls that follow what you are doing (only what works right now is shown; MORE
   holds every other key):
-  - on foot: a floating move stick (push it all the way for sprint), drag the right side to look, FIRE
+  - on foot: a floating move stick (push it all the way for sprint; EDIT HUD can fix it in one place, or change
+    how much of the screen moves you and on which side), drag the right side to look, FIRE
     (slide it to aim while firing), AIM, JUMP, CROUCH (hold or swipe down for prone), and WPN for the left
     thumb (tap = previous weapon, hold = a fan of your weapon slots); RELOAD, ENTER and PICKUP appear
     only when they would do something; SPOT beside the minimap (tap to spot; hold, slide to a radio
@@ -391,7 +400,11 @@ How it works: [docs/bot-navigation.md](docs/bot-navigation.md).
   - MORE: menu, map, score, chat, keyboard, squads, weapon slots or seats, horn, drop kit, console, EDIT HUD;
   - EDIT HUD (MORE > EDIT HUD): move a control by dragging it, resize it (- / +), hide it, COPY it (a copy
     does exactly what its control does and shows whenever it shows, for example FIRE on both sides), or
-    + ADD any MORE key as an on-screen button (MAP, HORN, chat ...; it shows where MORE offers it). Changes
+    + ADD any MORE key as an on-screen button (MAP, HORN, chat ...; it shows where MORE offers it). The move
+    stick is in there too: tap it, then AREA - / + sets how much of the screen moves you (20-80 %, 45 % by
+    default; the rest aims) and LEFT SIDE / RIGHT SIDE which side; or drag it anywhere and it stays there
+    (FIXED: ON) with a size of its own, everything around it aims, and FIXED: OFF lets it float again. Buttons
+    always come before the stick, so move the ones that are in its way. Changes
     go to a level: ALL > the situation or vehicle (on foot, skydiving, parachute, ladder, dead, tank, APC,
     anti-air, jeep / car, boat, jet, helicopter, emplacement) > the role or seat (soldier, squad leader or
     commander on foot; driver or pilot, gunner, passenger in vehicles) > the seat number, and the in-game

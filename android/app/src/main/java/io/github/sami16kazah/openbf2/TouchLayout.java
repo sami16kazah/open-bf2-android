@@ -30,6 +30,8 @@ import java.util.regex.Pattern;
  *     wins.</li>
  * <li>A copy of a control (fire#1) or a MORE action added as a button (+map#1) is defined at a home tier and
  *     exists there and in every more specific tier.</li>
+ * <li>The move stick floats (it appears under the thumb in the move area, a share of the screen on the left or the
+ *     right) or is fixed at a place; the most specific level that says either wins.</li>
  * </ul>
  * The engine publishes no vehicle model, only the HUD type, the category and the seat, so vehicles of one
  * class share their levels.
@@ -239,7 +241,9 @@ final class TouchLayout {
 
     // control ids: stable names written into FpsPad's Btn declarations, never derived from array order
     private static final String ARROWS = "ARROW PAD: moves a zoomed map";
-    /** {id, domain, caption} of the 43 built-in controls; the caption says what a slot holds. */
+    /** The move stick's id. It is no button: FpsPad's stick() setting, not a Btn. */
+    static final String STICK = "stick";
+    /** {id, domain, caption} of the 43 built-in controls and the move stick; the caption says what a slot holds. */
     static final String[][] CONTROLS = {
             {"m.esc", MENU, "ESC"}, {"m.keys", MENU, "KEYS (the keyboard)"},
             {"h.esc", SCREEN, "ESC"}, {"h.yes", SCREEN, "YES"}, {"h.no", SCREEN, "NO"},
@@ -275,10 +279,12 @@ final class TouchLayout {
             {"ffire", PLAY, "left FIRE on foot (a launcher option)"},
             {"hover", PLAY, "HOVER in helicopters: levels it and holds its height, on or off"},
             {"thermal", PLAY, "THERMAL vision, on or off (mods, in seats that have it)"},
+            {STICK, PLAY, "the move stick: walking, driving, throttle and rudder"},
     };
-    /** Resolving ignores hide=1 for these, and the editor refuses it: MORE holds EDIT HUD, KEYS the keyboard. */
-    static final Set<String> UNHIDEABLE = set("more", "m.keys", "h.keys");
-    static final Set<String> NOT_COPYABLE = set("h.up", "h.left", "h.right", "h.down");
+    /** Resolving ignores hide=1 for these, and the editor refuses it: MORE holds EDIT HUD, KEYS the keyboard, and
+     *  nothing else moves the player. */
+    static final Set<String> UNHIDEABLE = set("more", "m.keys", "h.keys", STICK);
+    static final Set<String> NOT_COPYABLE = set("h.up", "h.left", "h.right", "h.down", STICK);
     /** The arrow pad, moved and sized as one group. */
     static final Set<String> PAD = set("h.up", "h.left", "h.right", "h.down");
     /** Nothing else presses E: hiding these warns. */
@@ -377,6 +383,7 @@ final class TouchLayout {
     private final TreeMap<String, TreeMap<String, Entry>> sets = new TreeMap<>();
     private final TreeMap<String, Def> defs = new TreeMap<>();
     private final TreeMap<String, Integer> pedalOpts = new TreeMap<>();
+    private final TreeMap<String, Integer> areaOpts = new TreeMap<>();   // the move area: percent, negative = on the right
     private boolean newer;
     private int skipped;
     private String note = "ok";
@@ -459,6 +466,57 @@ final class TouchLayout {
         return -1;
     }
 
+    static final int AREA_MIN = 20, AREA_MAX = 80, AREA_DEFAULT = 45;
+    /** A fixed stick takes a touch up to this many of its radii from its centre. */
+    static final float STICK_REACH = 1.5f;
+    /** The strip above the move area: the top bar and BF2's chat lines. */
+    static final float AREA_TOP = 0.20f;
+
+    /** The move stick over a chain of tiers. */
+    static final class Stick {
+        boolean fixed;                           // it stays at x, y; false: it appears under the thumb in the area
+        float x = 0.17f, y = 0.70f;              // its centre, fractions; floating: where its picture is shown
+        int size = 100;                          // percent, of a fixed stick
+        int area = AREA_DEFAULT;                 // the floating stick's area, percent of the screen's width
+        boolean right;                           // the area is on the right (then the left side aims)
+        String tier;                             // the level that decided fixed or floating; null: the default
+
+        /** The point (pixels) is in the move area. */
+        boolean inArea(float px, float py, float w, float h) {
+            return py > AREA_TOP * h && (right ? px >= (1f - area / 100f) * w : px < area / 100f * w);
+        }
+    }
+
+    /** The stick over the tiers chain[0..n-1]. A level sets a place (fixed) or an area (floating); the most specific
+     *  level that sets either decides, and a place wins over an area of the same level (which FIXED: OFF returns to). */
+    Stick stick(String[] chain, int n) {
+        Stick s = new Stick();
+        for (int i = 0; i < Math.min(n, chain.length); i++) {
+            Integer a = areaOpts.get(chain[i]);
+            Entry e = entry(chain[i], STICK);
+            if (a != null) {
+                s.area = Math.abs(a);
+                s.right = a < 0;
+                s.fixed = false;
+                s.tier = chain[i];
+            }
+            if (e == null) continue;
+            if (!Float.isNaN(e.x)) {
+                s.fixed = true;
+                s.x = e.x;
+                s.y = e.y;
+                s.tier = chain[i];
+            }
+            if (e.size != 0) s.size = e.size;
+        }
+        if (!s.fixed) {
+            float fx = 0.17f * s.area / AREA_DEFAULT;
+            s.x = s.right ? 1f - fx : fx;
+            s.y = 0.70f;
+        }
+        return s;
+    }
+
     /** The copies and added buttons homed in chain[0..n-1], in id order. */
     List<Def> defs(String[] chain, int n) {
         List<String> tiers = Arrays.asList(chain).subList(0, Math.max(0, Math.min(n, chain.length)));
@@ -472,7 +530,8 @@ final class TouchLayout {
     /** The tier has an entry for the control, or is its home. */
     boolean setsAt(String tier, String id) {
         Def d = defs.get(id);
-        return entry(tier, id) != null || (d != null && d.tier.equals(tier));
+        return entry(tier, id) != null || (d != null && d.tier.equals(tier))
+                || (STICK.equals(id) && areaOpts.containsKey(tier));
     }
 
     /** A tier deeper than chain[n-1] changes the control. */
@@ -487,6 +546,7 @@ final class TouchLayout {
         for (String t : sets.keySet()) if (t.equals(classOrRoot) || t.startsWith(below)) return true;
         for (Def d : defs.values()) if (d.tier.equals(classOrRoot) || d.tier.startsWith(below)) return true;
         for (String t : pedalOpts.keySet()) if (t.equals(classOrRoot) || t.startsWith(below)) return true;
+        for (String t : areaOpts.keySet()) if (t.equals(classOrRoot) || t.startsWith(below)) return true;
         return false;
     }
 
@@ -529,9 +589,10 @@ final class TouchLayout {
 
     // the file
     private static final Pattern NUM = Pattern.compile("[0-9]{1,3}(\\.[0-9]{1,6})?"), SIZE = Pattern.compile("[0-9]{1,3}"),
-            VERSION_NUM = Pattern.compile("[0-9]{1,9}"), FIELDS = Pattern.compile("[ \t]+");
+            VERSION_NUM = Pattern.compile("[0-9]{1,9}"), FIELDS = Pattern.compile("[ \t]+"),
+            AREA = Pattern.compile("(left|right)[0-9]{1,3}");
     private static final Set<String> PLACE_KEYS = set("x", "y"), SET_KEYS = set("x", "y", "size", "hide"),
-            OPT_KEYS = set("pedals");
+            OPT_KEYS = set("pedals", "move");
 
     /** Reads a layout; never throws (a broken text gives an empty model whose note says why). */
     static TouchLayout parse(String text) { return parse(text, false); }
@@ -609,10 +670,15 @@ final class TouchLayout {
         if (!validTier(tier)) return false;
         if (type.equals("opt")) {
             Map<String, String> v = fields(f, 2, OPT_KEYS);
-            if (v == null || !v.containsKey("pedals") || !PLAY.equals(domain(tier))) return false;
-            int p = flag(v.get("pedals"));
-            if (p < 0) return false;
-            pedalOpts.put(tier, p);
+            if (v == null || v.isEmpty() || !PLAY.equals(domain(tier))) return false;
+            String pedals = v.get("pedals"), move = v.get("move");
+            if (pedals != null && flag(pedals) < 0 || move != null && !AREA.matcher(move).matches()) return false;
+            if (pedals != null) pedalOpts.put(tier, flag(pedals));
+            if (move != null) {
+                boolean right = move.startsWith("right");
+                int a = area(Integer.parseInt(move.substring(right ? 5 : 4)));
+                areaOpts.put(tier, right ? -a : a);
+            }
             return true;
         }
         String id = f[2];
@@ -670,6 +736,8 @@ final class TouchLayout {
 
     /** A place fraction: [0-9]{1,3}(.[0-9]{1,6})? (no NaN, Infinity, hex or suffix), clamped and rounded. */
     private static float number(String s) { return NUM.matcher(s).matches() ? round4(Float.parseFloat(s)) : Float.NaN; }
+
+    private static int area(int percent) { return Math.max(AREA_MIN, Math.min(AREA_MAX, percent)); }
 
     private static int flag(String s) { return s.equals("0") ? 0 : s.equals("1") ? 1 : -1; }
 
@@ -771,9 +839,17 @@ final class TouchLayout {
                 b.append('\n');
             }
         }
-        tiers = new ArrayList<>(pedalOpts.keySet());
+        Set<String> opts = new HashSet<>(pedalOpts.keySet());
+        opts.addAll(areaOpts.keySet());
+        tiers = new ArrayList<>(opts);
         Collections.sort(tiers, TIER_ORDER);
-        for (String t : tiers) b.append("opt ").append(t).append(" pedals=").append(pedalOpts.get(t)).append('\n');
+        for (String t : tiers) {
+            Integer pedals = pedalOpts.get(t), move = areaOpts.get(t);
+            b.append("opt ").append(t);
+            if (pedals != null) b.append(" pedals=").append(pedals);
+            if (move != null) b.append(" move=").append(move < 0 ? "right" : "left").append(Math.abs(move));
+            b.append('\n');
+        }
         return b.toString();
     }
 
@@ -801,7 +877,7 @@ final class TouchLayout {
         }
     }
 
-    boolean isEmpty() { return sets.isEmpty() && defs.isEmpty() && pedalOpts.isEmpty(); }
+    boolean isEmpty() { return sets.isEmpty() && defs.isEmpty() && pedalOpts.isEmpty() && areaOpts.isEmpty(); }
 
     /** The file was made by a newer OpenBF2 (the model is empty; it is kept unless the player changes something). */
     boolean newer() { return newer; }
@@ -823,9 +899,9 @@ final class TouchLayout {
             }
         }
         for (Def d : defs.values()) if (d.copy()) copies++;
-        return (entries + defs.size() + pedalOpts.size()) + " records: " + places + " places, " + sizes + " sizes, "
+        return (entries + defs.size() + pedalOpts.size() + areaOpts.size()) + " records: " + places + " places, " + sizes + " sizes, "
                 + hidden + " hidden, " + copies + " copies, " + (defs.size() - copies) + " added, "
-                + pedalOpts.size() + " pedal options";
+                + pedalOpts.size() + " pedal options" + (areaOpts.isEmpty() ? "" : ", " + areaOpts.size() + " move areas");
     }
 
     // edits (the editor's): every stored float goes through round4; entries that set nothing are removed
@@ -890,8 +966,9 @@ final class TouchLayout {
         entryFor(tier, id).hide = v;
     }
 
-    /** The tier's settings for the control go; a def stays. */
+    /** The tier's settings for the control go (the stick's: its area too); a def stays. */
     void resetControl(String tier, String id) {
+        if (STICK.equals(id)) areaOpts.remove(tier);
         TreeMap<String, Entry> t = sets.get(tier);
         if (t == null) return;
         t.remove(id);
@@ -938,10 +1015,11 @@ final class TouchLayout {
         }
     }
 
-    /** The tier's entries and pedal option, and every def homed there (with its entries elsewhere). */
+    /** The tier's entries, pedal option and move area, and every def homed there (with its entries elsewhere). */
     void resetTier(String tier) {
         sets.remove(tier);
         pedalOpts.remove(tier);
+        areaOpts.remove(tier);
         for (Def d : new ArrayList<>(defs.values())) if (d.tier.equals(tier)) delete(d.id);
     }
 
@@ -949,6 +1027,7 @@ final class TouchLayout {
         sets.clear();
         defs.clear();
         pedalOpts.clear();
+        areaOpts.clear();
     }
 
     /** v: -1 clears, 0 or 1 sets; play tiers only. */
@@ -956,6 +1035,13 @@ final class TouchLayout {
         if (!validTier(tier) || !PLAY.equals(domain(tier))) return;
         if (v == -1) pedalOpts.remove(tier);
         else if (v == 0 || v == 1) pedalOpts.put(tier, v);
+    }
+
+    /** The move area at the tier; percent 0 clears it; play tiers only. */
+    void setArea(String tier, int percent, boolean right) {
+        if (!validTier(tier) || !PLAY.equals(domain(tier))) return;
+        if (percent == 0) areaOpts.remove(tier);
+        else areaOpts.put(tier, right ? -area(percent) : area(percent));
     }
 
     // the editor's decisions: LayoutEditor maps touches to these and changes the model through nothing else. The
@@ -986,6 +1072,47 @@ final class TouchLayout {
         }
         setPlace(t, id, x, y);
         return MOVED;
+    }
+
+    /** The stick dropped at (x, y), fractions: fixed there (MOVED). Within 0.02 h of the place a level above fixed it
+     *  at, T's own place goes instead (SNAPPED). */
+    int moveStick(String[] chain, int level, float x, float y, float w, float h) {
+        String t = tierAt(chain, level);
+        if (t == null || !fits(t, STICK)) return REFUSED;
+        Stick in = stick(chain, level);
+        if (in.fixed && !areaOpts.containsKey(t) && nearHome(x, y, in.x, in.y, w, h)) {
+            clearPlace(t, STICK);
+            return SNAPPED;
+        }
+        setPlace(t, STICK, x, y);
+        return MOVED;
+    }
+
+    /** FIXED on or off at T: a floating stick is fixed where its picture is; a fixed one floats in the area the levels
+     *  give (T says so itself when a level above fixes it). Returns whether it is fixed now. */
+    boolean toggleFixed(String[] chain, int level) {
+        String t = tierAt(chain, level);
+        Stick s = stick(chain, level + 1);
+        if (t == null || !fits(t, STICK)) return s.fixed;
+        if (s.fixed) {
+            clearPlace(t, STICK);
+            if (stick(chain, level + 1).fixed) setArea(t, s.area, s.right);
+        } else {
+            setPlace(t, STICK, s.x, s.y);
+        }
+        return stick(chain, level + 1).fixed;
+    }
+
+    /** The move area at T: delta percent larger or smaller, on the other side when flip; cleared at T when the levels
+     *  above give the same. Returns the area now. */
+    Stick changeArea(String[] chain, int level, int delta, boolean flip) {
+        String t = tierAt(chain, level);
+        Stick s = stick(chain, level + 1), in = stick(chain, level);
+        if (t == null || !fits(t, STICK)) return s;
+        int a = area(s.area + delta);
+        boolean right = s.right != flip;
+        setArea(t, !in.fixed && in.area == a && in.right == right ? 0 : a, right);
+        return stick(chain, level + 1);
     }
 
     /** A size step of delta percent: the new size (50-200), cleared at T when it equals the inherited one. */
@@ -1277,6 +1404,6 @@ final class TouchLayout {
         final boolean[] cellShown = new boolean[48];  // MORE's cells by CL_* id
         final String[] cellLabels = new String[48];
         int sit;                                      // the situation the words gave
-        boolean stick;                                // it has a left stick
+        String stick;                                 // what its move stick does (MOVE, DRIVE ...); null: it has none
     }
 }

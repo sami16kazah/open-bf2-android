@@ -193,6 +193,8 @@ public class FpsPad extends View {
         float bufX, bufY;         // rose steering that waits for the rose to open
         boolean heldBack;         // it went down while the rose hid the controls: it acts when the rose goes
         boolean slideAims;        // its slide aims: set at the touch-down, kept by rezone
+        boolean fixed;            // the stick at the player's fixed place: its base does not follow the thumb
+        float sr;                 // the stick's radius in pixels, kept until the lift
     }
 
     private final TouchSettings settings;
@@ -346,6 +348,7 @@ public class FpsPad extends View {
     private String[] chain;                        // the current context's levels, general first
     private int chainSig = -1;                     // the context code chain was built for
     private int tierPedals = -1;                   // the levels' pedal option: -1 none, 0 off, 1 on
+    private TouchLayout.Stick mv = new TouchLayout.Stick();   // the levels' move stick: its area, or its fixed place
     private boolean pedalMode;                     // the pedals replace the stick's W / S (and the jet's Shift)
     private float pedalClimb;                      // a helicopter's climb push from UP / DOWN with altitude hold
     private int pedalWaits;                        // K_* bits: a quick pedal press that still waits for its gap
@@ -401,6 +404,12 @@ public class FpsPad extends View {
             if (b.id == null || !b.on || b.tierHide || !customised(b)) continue;
             // the touch circle of the largest label it can get (CHUTE), at its level's size
             float x = b.px * w, y = b.py * h, reach = 1.3f * 0.13f * h * scale * b.size;
+            int top = (int) Math.max(0, y - reach), bottom = (int) Math.min(h, y + reach);
+            if (x - reach < 0.06f * w) rects.add(new Rect(0, top, (int) (0.06f * w), bottom));
+            if (x + reach > 0.94f * w) rects.add(new Rect((int) (0.94f * w), top, nw, bottom));
+        }
+        if (mv.fixed) {
+            float x = stickX(mv), y = stickY(mv), reach = TouchLayout.STICK_REACH * stickRadius(mv);
             int top = (int) Math.max(0, y - reach), bottom = (int) Math.min(h, y + reach);
             if (x - reach < 0.06f * w) rects.add(new Rect(0, top, (int) (0.06f * w), bottom));
             if (x + reach > 0.94f * w) rects.add(new Rect((int) (0.94f * w), top, nw, bottom));
@@ -643,6 +652,8 @@ public class FpsPad extends View {
                 b.seen = 0;
             }
         }
+        String[] levels = TouchLayout.chain(TouchLayout.contextKey(TouchLayout.contextCode(mode, hudMode, s, pw, cw)));
+        mv = model.stick(levels, levels.length);   // the fingers are sorted by the new situation's move stick
         for (int i = 0; i < tracks.size(); i++) rezone(tracks.valueAt(i));
         updateChain();                           // the new situation's levels; pedal mode follows before the stick maps
         updatePedalMode();                       // also when the levels stay (one class, another kind of seat)
@@ -682,12 +693,15 @@ public class FpsPad extends View {
             if (b.tierHide) hidden++;
         }
         tierPedals = model.pedals(chain, chain.length);
+        mv = model.stick(chain, chain.length);
         updatePedalMode();
         updateExclusion(false);
         if (!model.isEmpty() || pedalMode)
             GameActivity.log("[touch] layout " + chain[chain.length - 1] + ": " + placed + " placed, " + sized
                     + " sized, " + hidden + " hidden, " + copies + " copies, " + added + " added, pedals "
-                    + (pedalMode ? "on" : "off"));
+                    + (pedalMode ? "on" : "off") + ", move stick " + (mv.fixed ? "fixed at " + Math.round(mv.x * 100f)
+                    + " % x " + Math.round(mv.y * 100f) + " %, size " + mv.size + " %"
+                    : "in the " + (mv.right ? "right " : "left ") + mv.area + " %"));
     }
 
     /** Pedal mode follows the levels' option, else the launcher's choice for the vehicle kind. */
@@ -700,6 +714,7 @@ public class FpsPad extends View {
         if (!on && stick != null) {
             stick.ax = stick.x;
             stick.ay = stick.y;
+            stick.fixed = false;                 // until the lift; the next touch is at the fixed place again
             sector = -1;
         }
         stickMap();
@@ -782,16 +797,16 @@ public class FpsPad extends View {
         } else if (t.kind == T_CELL) {
             t.stale = true;
         } else if (t.kind == T_ZONE) {
-            boolean left = t.x0 < ZONE_X * w && t.y0 > BAR_Y * h && sit != SKYDIVE;
-            if (left && stickMode() != SM_NONE && stick == null) {
+            // a fixed stick takes only a finger that is still on it: an aiming finger that slid over it aims on
+            boolean moves = movesAt(t.x0, t.y0) && (!mv.fixed || movesAt(t.x, t.y));
+            if (moves && stick == null) {
                 t.kind = T_STICK;
                 t.drag = D_NONE;                 // a gunner's second aim area must not keep aiming
                 stick = t;
-                t.ax = t.x;
-                t.ay = t.y;
+                anchorStick(t);
                 sector = -1;
             } else {
-                t.drag = !left ? rightDrag() : (sit == GUNNER || sit == PASSENGER) ? rightDrag() : D_NONE;
+                t.drag = moves ? D_NONE : rightDrag();
                 t.ax = t.x;
                 t.ay = t.y;
             }
@@ -1789,8 +1804,8 @@ public class FpsPad extends View {
                 return;
             }
             if (x >= 0.045f * w && x <= 0.435f * w && y >= 0.185f * h && y <= 0.925f * h) return;
-            if (x < ZONE_X * w && y > BAR_Y * h) {
-                setDrawer(false);                        // a left-zone touch outside the panel closes it
+            if ((x < ZONE_X * w && y > BAR_Y * h) || (movesAt(x, y) && hit(x, y) == null)) {
+                setDrawer(false);                        // a left-zone or stick touch outside the panel closes it
                 return;
             }
         } else {
@@ -1909,11 +1924,11 @@ public class FpsPad extends View {
     /** A touch that is not on a control: the left stick, a look / aim / flight touch, or nothing. */
     private void zoneDown(Track t) {
         float x = t.x0, y = t.y0;
-        boolean left = x < ZONE_X * w;
+        boolean moves = movesAt(x, y);
         if (roseOverlay) {
-            // any mouse movement would move the rose pointer: only the left stick works; other touches
+            // any mouse movement would move the rose pointer: only the move stick works; other touches
             // wait and act when the rose goes (wakeTouches)
-            if (left && y > BAR_Y * h && stickMode() != SM_NONE) stickDown(t);
+            if (moves) stickDown(t);
             else t.heldBack = true;
             return;
         }
@@ -1922,13 +1937,12 @@ public class FpsPad extends View {
             t.mini = onMinimap(x, y);
             return;
         }
-        if (left) {
-            if (y <= BAR_Y * h) return;                  // the top bar's strip and BF2's chat lines
-            if (stickMode() != SM_NONE) stickDown(t);
-            else if (sit == GUNNER || sit == PASSENGER) zone(t, rightDrag());   // a second aim area
-            else zone(t, D_NONE);                        // becomes the stick when the situation has one
+        if (moves) {
+            stickDown(t);
             return;
         }
+        if (x < ZONE_X * w && y <= BAR_Y * h) return;    // the top bar's strip and BF2's chat lines
+        // seats without a stick aim here too; a dead soldier's finger becomes the stick when there is one (rezone)
         zone(t, rightDrag());
         t.mini = onMinimap(x, y);
     }
@@ -1940,6 +1954,36 @@ public class FpsPad extends View {
         t.ay = t.y;
         t.lx = t.x;
         t.ly = t.y;
+    }
+
+    /** A touch here (on no control) moves the player: the situation has a move stick, and the point is in its area or
+     *  on the fixed stick. BF2's minimap keeps its tap in an area on the right. */
+    private boolean movesAt(float x, float y) {
+        if (stickMode() == SM_NONE) return false;
+        if (!mv.fixed) return mv.inArea(x, y, w, h) && !(mv.right && onMinimap(x, y));
+        float dx = x - stickX(mv), dy = y - stickY(mv), reach = TouchLayout.STICK_REACH * stickRadius(mv);
+        return dx * dx + dy * dy <= reach * reach;
+    }
+
+    /** The side of the thumb that moves: a floating stick's area, or the side a fixed stick is on. */
+    private boolean moveSide(float x, float y) {
+        if (stickMode() == SM_NONE) return false;
+        if (!mv.fixed) return mv.inArea(x, y, w, h);
+        return y > BAR_Y * h && (mv.x < 0.5f ? x < ZONE_X * w : x > (1f - ZONE_X) * w);
+    }
+
+    /** The move stick's radius in pixels; only a fixed one has a size of its own. */
+    float stickRadius(TouchLayout.Stick s) { return STICK_R * h * (s.fixed ? s.size / 100f : 1f); }
+
+    /** A stick's centre in pixels, its circle kept on the screen. */
+    float stickX(TouchLayout.Stick s) {
+        float r = Math.min(stickRadius(s), 0.5f * Math.min(w, h));
+        return Math.max(r, Math.min(w - r, s.x * w));
+    }
+
+    float stickY(TouchLayout.Stick s) {
+        float r = Math.min(stickRadius(s), 0.5f * Math.min(w, h));
+        return Math.max(r, Math.min(h - r, s.y * h));
     }
 
     private boolean onMinimap(float x, float y) { return x >= 0.80f * w && y <= 0.38f * h; }
@@ -2025,8 +2069,8 @@ public class FpsPad extends View {
         }
         boolean aims = b.act == A_FIRE || b.act == A_AIM || b.act == A_RMB || b.act == A_LALT
                 || (b.act == A_PEDAL && sit != HELI);   // in tilt mode only one flight finger counts (sticks())
-        // the left thumb moves in the left zone: a control there does not turn the view (like the left FIRE)
-        if (aims && b.x < ZONE_X * w && b.y > BAR_Y * h && stickMode() != SM_NONE) aims = false;
+        // one thumb moves on the stick's side: a control there does not turn the view (like the left FIRE)
+        if (aims && moveSide(b.x, b.y)) aims = false;
         if (!settings.slideAim && b.act != A_PEDAL) aims = false;
         t.slideAims = aims;
         if (aims) {
@@ -2653,24 +2697,31 @@ public class FpsPad extends View {
     // the left stick
     /** Deflection in stick radii. */
     private float stickDeflection(Track t) {
-        float r = STICK_R * h;
+        float r = t.sr;
         float dx = (t.x - t.ax) / r, dy = (t.y - t.ay) / r;
         return (float) Math.sqrt(dx * dx + dy * dy);
     }
 
     private void stickDown(Track t) {
-        if (stick != null && stick != t) stick.kind = T_IGNORE;   // the newest left thumb drives
+        if (stick != null && stick != t) stick.kind = T_IGNORE;   // the newest thumb on the stick drives
         unlockRun();                                              // a new left touch ends RUN (not CRUISE/THR)
         stick = t;
         t.kind = T_STICK;
-        t.ax = t.x;
-        t.ay = t.y;
+        anchorStick(t);
         sector = -1;
         stickMap();
     }
 
+    /** The stick's base for a new thumb: under it, or at the fixed place (then the touch-down already pushes). */
+    private void anchorStick(Track t) {
+        t.fixed = mv.fixed;
+        t.sr = stickRadius(mv);
+        t.ax = mv.fixed ? stickX(mv) : t.x;
+        t.ay = mv.fixed ? stickY(mv) : t.y;
+    }
+
     private void stickMove(Track t) {
-        slide(t, 1.6f * STICK_R * h);                            // the base follows the thumb beyond 1.6 R
+        if (!t.fixed) slide(t, 1.6f * t.sr);                     // the base follows the thumb beyond 1.6 R
         if (t == stick) stickMap();
     }
 
@@ -2684,7 +2735,7 @@ public class FpsPad extends View {
     }
 
     private boolean inNotch(Track t) {
-        float r = STICK_R * h;
+        float r = t.sr;
         float dx = t.x - t.ax, dy = t.y - (t.ay - 1.4f * r);
         return dx * dx + dy * dy <= 0.35f * r * 0.35f * r;
     }
@@ -2695,7 +2746,7 @@ public class FpsPad extends View {
         int sm = stickMode();
         int old = stickMask, mask = 0;
         if (t != null && !drawerOpen && sm != SM_NONE) {
-            float r = STICK_R * h;
+            float r = t.sr;
             float nx = (t.x - t.ax) / r, ny = (t.ay - t.y) / r;          // up is positive
             float mag = (float) Math.sqrt(nx * nx + ny * ny);
             float ang = (float) Math.toDegrees(Math.atan2(nx, ny));      // 0 up, 90 right, -90 left
@@ -3621,7 +3672,7 @@ public class FpsPad extends View {
                 p.cellLabels[cl] = cellLabel(cl);
             }
             p.sit = sit;
-            p.stick = stickMode() != SM_NONE;
+            p.stick = stickMode() == SM_NONE ? null : stickName(stickMode());
             return p;
         } finally {
             pw = oPw;
@@ -3801,7 +3852,7 @@ public class FpsPad extends View {
     private void drawSticks(Canvas c) {
         Track s = stick;
         if (s != null && stickMode() != SM_NONE && !drawerOpen) {
-            float r = STICK_R * h;
+            float r = s.sr;
             fill.setColor(Color.argb(alpha(50), 20, 20, 20));
             c.drawCircle(s.ax, s.ay, r, fill);
             ring.setColor(Color.argb(alpha(160), 200, 160, 64));
@@ -3853,20 +3904,21 @@ public class FpsPad extends View {
         c.drawCircle(t.ax + dx, t.ay + dy, r * 0.4f, fill);
     }
 
-    /** The jet and helicopter always show where the stick is and what it does; the other sticks for 3 s
-     *  after the situation changes. */
+    /** A fixed stick always shows. A floating one: in jets and helicopters always, where it is and what it does; the
+     *  others for 3 s after the situation changes. */
     private void drawGhost(Canvas c, long t) {
-        if (!settings.hints || stick != null || roseOverlay || drawerOpen) return;
+        if (stick != null || roseOverlay || drawerOpen) return;
         int sm = stickMode();
         if (sm == SM_NONE) return;
-        if (sit != JET && sit != HELI && t >= ghostUntil) return;
-        float x = 0.17f * w, y = 0.70f * h, r = STICK_R * h, m = 0.03f * h;
-        fill.setColor(Color.argb(alpha(25), 20, 20, 20));
+        if (!mv.fixed && (!settings.hints || (sit != JET && sit != HELI && t >= ghostUntil))) return;
+        float x = stickX(mv), y = stickY(mv), r = stickRadius(mv), m = 0.03f * h;
+        fill.setColor(Color.argb(alpha(mv.fixed ? 50 : 25), 20, 20, 20));
         c.drawCircle(x, y, r, fill);
-        ring.setColor(Color.argb(alpha(70), 200, 160, 64));
+        ring.setColor(Color.argb(alpha(mv.fixed ? 160 : 70), 200, 160, 64));   // a fixed one is found by eye
         c.drawCircle(x, y, r, ring);
-        fill.setColor(Color.argb(alpha(45), 200, 160, 64));
+        fill.setColor(Color.argb(alpha(mv.fixed ? 80 : 45), 200, 160, 64));
         c.drawCircle(x, y, r * 0.4f, fill);
+        if (!settings.hints) return;
         if (sm == SM_JET || sm == SM_HELI) {
             if (!pedalMode) {                            // with pedals THR+ / THR- (UP / DOWN) are buttons
                 drawSmall(c, sm == SM_JET ? "THR+" : "UP", x, y - r - m, r, 150);
@@ -3875,9 +3927,18 @@ public class FpsPad extends View {
             drawSmall(c, "YAW", x - r - 1.6f * m, y, r, 150);
             drawSmall(c, "YAW", x + r + 1.6f * m, y, r, 150);
         } else {
-            String drive = pedalMode ? "STEER" : "DRIVE";
-            drawSmall(c, sm == SM_GLIDE ? "GLIDE" : sm == SM_CLIMB ? "CLIMB" : sm == SM_DRIVE ? drive : "MOVE",
-                    x, y, r * 0.75f, 150);
+            drawSmall(c, stickName(sm), x, y, r * 0.75f, 150);
+        }
+    }
+
+    private String stickName(int sm) {
+        switch (sm) {
+            case SM_GLIDE: return "GLIDE";
+            case SM_CLIMB: return "CLIMB";
+            case SM_DRIVE: return pedalMode ? "STEER" : "DRIVE";
+            case SM_JET: return pedalMode ? "RUDDER" : "THROTTLE";
+            case SM_HELI: return pedalMode ? "TURN" : "CLIMB / TURN";
+            default: return "MOVE";
         }
     }
 

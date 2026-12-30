@@ -22,6 +22,8 @@ import java.util.List;
  * <ul>
  * <li>The preview is a context's typical seat run through FpsPad's own layout code, with the levels applied down to
  *     the selected one: what is edited is what is shown, deeper levels are only marked.</li>
+ * <li>The move stick is an item too: dragged it stays at its new place (FIXED), otherwise it floats in the move area,
+ *     whose share of the screen and side the toolbar sets.</li>
  * <li>It maps touches to TouchLayout's edits and decisions and draws; the model logic lives there.</li>
  * <li>DONE saves files/touch-layout.txt through FpsPad.stopEditor; CANCEL and Back discard, asking first.</li>
  * </ul>
@@ -34,7 +36,8 @@ final class LayoutEditor {
     private static final String DOT = " \u00B7 ", DASH = " \u2014 ", GRIP = "\u25B2\u25BC", OPEN = " \u25BC",
             PREV = "\u25C0", NEXT = "\u25B6", MINUS = "\u2013";
     private static final String PAD = "pad";                     // the arrow pad's selection: its four arrows as one
-    private static final int BUILT_IN = 0, COPY = 1, ADDED = 2;
+    private static final String STICK = TouchLayout.STICK;
+    private static final int BUILT_IN = 0, COPY = 1, ADDED = 2, MOVE = 3;
     private static final int NO_SHEET = 0, CONTEXT = 1, ADD = 2;
     private static final int UNDO_MAX = 30;
     // TouchLayout.CLASSES indices: the last infantry class, the emplacement
@@ -44,7 +47,8 @@ final class LayoutEditor {
             P_RESET = 7, P_CANCEL = 8, P_DONE = 9, P_SMALLER = 10, P_BIGGER = 11, P_HIDE = 12, P_COPY = 13,
             P_RESET_ONE = 14, P_DELETE = 15, P_OK = 16, P_CLASS = 17, P_SCREEN = 18, P_ROLE = 19, P_SEAT_DOWN = 20,
             P_SEAT_UP = 21, P_NOW = 22, P_SHOW = 23, P_CLOSE = 24, P_ACTION = 25, P_SAVE = 26, P_DISCARD = 27,
-            P_KEEP = 28, P_RESET_TIER = 29, P_RESET_ALL = 30;
+            P_KEEP = 28, P_RESET_TIER = 29, P_RESET_ALL = 30, P_FIXED = 31, P_SIDE = 32, P_AREA_LESS = 33,
+            P_AREA_MORE = 34;
     private static final String[] SCREEN_KEYS = {"screen.spawn", "screen.cmdr", "screen.other", "menu"};
 
     /** A control the preview shows (a built-in, a copy or an added button) where the levels down to the selected one
@@ -90,6 +94,7 @@ final class LayoutEditor {
     private TouchLayout.Preview pv;
     private TouchLayout.Sample pvSample;                         // what pv was sampled for
     private boolean pvPedals;
+    private TouchLayout.Stick mv = new TouchLayout.Stick();      // the move stick down to the selected level
     private final float[] padX = new float[4], padY = new float[4];   // the arrow pad's defaults, PAD_IDS order
     private final ArrayList<Item> items = new ArrayList<>();
 
@@ -281,7 +286,7 @@ final class LayoutEditor {
             Item it = items.get(i);
             cx[i] = it.x;
             cy[i] = it.y;
-            reach[i] = 1.3f * it.r;
+            reach[i] = reach(it);
         }
         top = TouchLayout.toolbarTop(cx, cy, reach, w, h);
         layoutBar();
@@ -323,6 +328,23 @@ final class LayoutEditor {
     private void buildItems() {
         items.clear();
         int n = level + 1;
+        mv = work.stick(chain, n);
+        if (pv.stick != null) {                                  // first: the controls are over it
+            Item it = new Item();
+            it.id = STICK;
+            it.kind = MOVE;
+            it.label = pv.stick;
+            it.size = mv.size;
+            it.custom = mv.fixed;
+            it.defX = mv.x;
+            it.defY = mv.y;
+            it.x = pad.stickX(mv);
+            it.y = pad.stickY(mv);
+            it.r = pad.stickRadius(mv);
+            it.gold = work.setsAt(chain[level], STICK);
+            it.deeper = work.setsDeeper(chain, level + 1, STICK);
+            items.add(it);
+        }
         for (int i = 0; i < pv.ids.length; i++) {
             if (!pv.shown[i]) continue;
             Item it = new Item();
@@ -393,10 +415,16 @@ final class LayoutEditor {
         }
     }
 
-    /** Two controls the player sees whose 1.3 r touch circles meet (the four arrows are one control). */
+    /** The circle a control must have for itself: its touch circle; the fixed stick's ring; nothing for a floating
+     *  stick, which appears where the thumb lands. */
+    private static float reach(Item it) { return it.kind != MOVE ? 1.3f * it.r : it.custom ? it.r : 0f; }
+
+    /** Two controls the player sees whose touch circles meet (the four arrows are one control). */
     private static boolean meets(Item a, Item b) {
         if (a == b || !visible(a) || !visible(b) || (isPad(a.id) && isPad(b.id))) return false;
-        float dx = a.x - b.x, dy = a.y - b.y, s = 1.3f * (a.r + b.r);
+        float ra = reach(a), rb = reach(b);
+        if (ra <= 0f || rb <= 0f) return false;
+        float dx = a.x - b.x, dy = a.y - b.y, s = ra + rb;
         return dx * dx + dy * dy < s * s;
     }
 
@@ -417,18 +445,18 @@ final class LayoutEditor {
         return null;
     }
 
-    /** The visible controls' touch circles {x}, {y}, {1.3 r}, pixels: what a new button must not cover. */
+    /** The visible controls' touch circles {x}, {y}, {reach}, pixels: what a new button must not cover. */
     private float[][] circles() {
         int n = 0;
-        for (int i = 0; i < items.size(); i++) if (visible(items.get(i))) n++;
+        for (int i = 0; i < items.size(); i++) if (visible(items.get(i)) && reach(items.get(i)) > 0f) n++;
         float[][] c = new float[3][n];
         int k = 0;
         for (int i = 0; i < items.size(); i++) {
             Item it = items.get(i);
-            if (!visible(it)) continue;
+            if (!visible(it) || reach(it) <= 0f) continue;
             c[0][k] = it.x;
             c[1][k] = it.y;
-            c[2][k] = 1.3f * it.r;
+            c[2][k] = reach(it);
             k++;
         }
         return c;
@@ -693,6 +721,10 @@ final class LayoutEditor {
                     close(null);
                 }
                 break;
+            case P_FIXED: toggleFixed(); break;
+            case P_SIDE: area(0, true); break;
+            case P_AREA_LESS: area(-5, false); break;
+            case P_AREA_MORE: area(5, false); break;
             case P_SMALLER: size(-10); break;
             case P_BIGGER: size(10); break;
             case P_HIDE: hide(); break;
@@ -750,7 +782,7 @@ final class LayoutEditor {
                 String before = work.write();
                 work.resetAll();
                 commit(before);
-                say("Everything reset: every level, the screens, the menus and the pedal choices", 4000);
+                say("Everything reset: every level, the screens, the menus, the move stick and the pedal choices", 4000);
                 break;
             }
             default:
@@ -796,10 +828,39 @@ final class LayoutEditor {
         }
         refresh();
         float r = pad.previewRadius(it.fr, s);
-        String cap = s >= TouchLayout.SIZE_MAX || r >= 0.25f * h - 0.5f ? " (largest)"
-                : s <= TouchLayout.SIZE_MIN || r <= 0.025f * h + 0.5f ? " (smallest)" : "";
+        boolean stick = it.kind == MOVE;                         // its radius has no other limits
+        String cap = s >= TouchLayout.SIZE_MAX || (!stick && r >= 0.25f * h - 0.5f) ? " (largest)"
+                : s <= TouchLayout.SIZE_MIN || (!stick && r <= 0.025f * h + 0.5f) ? " (smallest)" : "";
         say("Size " + s + " % for " + TouchLayout.tierLabel(chain[level]) + cap, 3000);
     }
+
+    /** The stick stays where it is shown, or floats again. */
+    private void toggleFixed() {
+        String before = work.write();
+        boolean fixed = work.toggleFixed(chain, level);
+        commit(before);
+        say(fixed ? "The stick stays here for " + TouchLayout.tierLabel(chain[level]) + ": drag it where you want it"
+                : "The stick appears where you touch in " + areaText(), 5000);
+    }
+
+    /** The move area's share of the screen, or its side; quick steps are one undo entry, like the sizes. */
+    private void area(int delta, boolean flip) {
+        long now = SystemClock.uptimeMillis();
+        boolean same = !flip && STICK.equals(sizeId) && now - sizeAt < 1000;
+        String before = work.write();
+        TouchLayout.Stick s = work.changeArea(chain, level, delta, flip);
+        if (!work.write().equals(before)) {
+            if (!same) pushUndo(before);
+            sizeId = flip ? null : STICK;
+            sizeAt = now;
+        }
+        refresh();
+        say("Move area for " + TouchLayout.tierLabel(chain[level]) + ": " + areaText()
+                + (flip ? DOT + "the rest aims" : s.area >= TouchLayout.AREA_MAX ? " (largest)"
+                : s.area <= TouchLayout.AREA_MIN ? " (smallest)" : ""), 5000);
+    }
+
+    private String areaText() { return "the " + (mv.right ? "right " : "left ") + mv.area + " %"; }
 
     private void hide() {
         if (sel == null) return;
@@ -943,6 +1004,8 @@ final class LayoutEditor {
                 break;
             }
             res = work.padMove(chain, level, dx / w, dy / h, padX, padY, w, h);
+        } else if (it.kind == MOVE) {
+            res = work.moveStick(chain, level, it.x / w, it.y / h, w, h);
         } else {
             res = work.moveTo(chain, level, it.id, it.x / w, it.y / h, it.defX, it.defY, w, h);
         }
@@ -952,8 +1015,8 @@ final class LayoutEditor {
             return;
         }
         pad.editorHaptic();
-        say((res == TouchLayout.SNAPPED ? "Back to its place for " : "Moved for ") + TouchLayout.tierLabel(t)
-                + warning(), 5000);
+        say((res == TouchLayout.SNAPPED ? "Back to its place for "
+                : it.kind == MOVE ? "The stick stays here for " : "Moved for ") + TouchLayout.tierLabel(t) + warning(), 5000);
     }
 
     /** The first thing wrong with where the selection is now, after a dot, or "". */
@@ -992,8 +1055,8 @@ final class LayoutEditor {
         float x = it.x, y = it.y;
         boolean playing = play();
         switch (k) {
-            case 1: return it.custom && playing && pv.stick && x < 0.45f * w && y > 0.20f * h;
-            case 2: return it.custom && playing && underDrawer(x, y);
+            case 1: return it.custom && playing && it.kind != MOVE && pv.stick != null && !mv.fixed && mv.inArea(x, y, w, h);
+            case 2: return it.custom && playing && it.kind != MOVE && underDrawer(x, y);
             case 3: return it.custom && playing && x >= 0.80f * w && y <= 0.38f * h;
             case 4: {
                 float gw = 4f / 3f * h;
@@ -1160,6 +1223,18 @@ final class LayoutEditor {
             barPill(row, P_RESET, 0, "RESET", 1.5f);
             barPill(row, P_CANCEL, 0, "CANCEL", 1.6f);
             barPill(row, P_DONE, 0, "DONE", 1.4f);
+        } else if (STICK.equals(sel)) {
+            if (mv.fixed) {
+                barPill(row, P_SMALLER, 0, "SIZE " + MINUS, 1.6f);
+                barPill(row, P_BIGGER, 0, "SIZE +", 1.6f);
+            } else {
+                barPill(row, P_AREA_LESS, 0, "AREA " + MINUS, 1.6f);
+                barPill(row, P_AREA_MORE, 0, "AREA +", 1.6f);
+                barPill(row, P_SIDE, 0, mv.right ? "RIGHT SIDE" : "LEFT SIDE", 1.9f);
+            }
+            barPill(row, P_FIXED, 0, mv.fixed ? "FIXED: ON" : "FIXED: OFF", 1.9f).gold = mv.fixed;
+            barPill(row, P_RESET_ONE, 0, "RESET", 1.4f);
+            barPill(row, P_OK, 0, "OK", 1f);
         } else {
             Item it = find(sel);
             barPill(row, P_SMALLER, 0, MINUS, 1f);
@@ -1246,6 +1321,12 @@ final class LayoutEditor {
     private String selectionText() {
         Item it = find(sel);
         if (it == null) return null;
+        if (it.kind == MOVE) {
+            return it.label + DASH + (mv.fixed ? "the stick stays here" + DOT + mv.size + " %"
+                    : "floats in " + areaText() + DOT + "drag it to fix it")
+                    + DOT + (mv.tier != null ? "set by " + TouchLayout.tierLabel(mv.tier) : "default")
+                    + (it.deeper ? DOT + "a deeper level changes it" : "");
+        }
         boolean group = PAD.equals(sel);
         String id = group ? TouchLayout.PAD_IDS[0] : it.id, t = chain[level];
         TouchLayout.Look l = work.resolve(chain, level + 1, id);
@@ -1313,11 +1394,15 @@ final class LayoutEditor {
             c.drawRect(l, 0f, r, h, fill);
             fit(c, "GAME SCREEN: taps here go to the game unless a control is there", 0.5f * w, 0.5f * h,
                     r - l - 0.04f * h, size, caption);
-        } else if (dragging) {
-            if (pv.stick) {
-                c.drawRect(0f, 0.20f * h, 0.45f * w, h, fill);
-                fit(c, "MOVE STICK", 0.225f * w, 0.96f * h, 0.4f * w, size, caption);
+        } else {
+            // the floating stick's area while something is dragged over it or the stick is selected
+            if (pv.stick != null && !mv.fixed && (dragging ? grabbed == null || grabbed.kind != MOVE : STICK.equals(sel))) {
+                float aw = mv.area / 100f * w, l = mv.right ? w - aw : 0f;
+                c.drawRect(l, TouchLayout.AREA_TOP * h, l + aw, h, fill);
+                fit(c, "MOVE AREA " + mv.area + " %", l + 0.5f * aw, 0.96f * h, 0.9f * aw, size, caption);
             }
+        }
+        if (play() && dragging) {
             c.drawRect(0.80f * w, 0f, w, 0.38f * h, fill);
             fit(c, "MINIMAP", 0.90f * w, 0.19f * h, 0.18f * w, size, caption);
             c.drawRect(0.045f * w, 0.185f * h, 0.435f * w, 0.925f * h, fill);
@@ -1351,6 +1436,10 @@ final class LayoutEditor {
             Item it = items.get(i);
             float x = it.x, y = it.y, r = it.r, m = 0.72f * r, d = Math.max(0.009f * h, 0.13f * r);
             pad.drawPreviewButton(c, x, y, r, it.label, it.hidden ? 35 : it.here ? 100 : 45);
+            if (it.kind == MOVE && !it.custom && !(dragging && it == grabbed)) {   // it floats: a dashed ring
+                dashed.setColor(Color.argb(200, 120, 200, 255));
+                c.drawCircle(x, y, 1.12f * r, dashed);
+            }
             if (it.hidden) {                                     // a dashed ring and a line through the label
                 dashed.setColor(Color.argb(200, 200, 160, 64));
                 c.drawCircle(x, y, r, dashed);
@@ -1371,14 +1460,15 @@ final class LayoutEditor {
             }
             if (it.overlap) {
                 stroke.setColor(Color.argb(200, 230, 60, 50));
-                c.drawCircle(x, y, 1.3f * r, stroke);
+                c.drawCircle(x, y, reach(it), stroke);
             }
         }
         if (sel == null) return;
         dashed.setColor(gold);
         for (int i = 0; i < items.size(); i++) {
             Item it = items.get(i);
-            if (sel.equals(selection(it))) c.drawCircle(it.x, it.y, 1.3f * it.r, dashed);
+            if (sel.equals(selection(it)))
+                c.drawCircle(it.x, it.y, (it.kind == MOVE ? TouchLayout.STICK_REACH : 1.3f) * it.r, dashed);
         }
     }
 
