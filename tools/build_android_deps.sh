@@ -13,6 +13,11 @@ for a in SDL3-3.4.20.tar.gz libjpeg-turbo-3.1.0.tar.gz openal-soft-1.24.3.tar.gz
     d=out/android/src/${a%.tar.gz}
     [ -d "$d" ] || tar -xzf "deps/$a" -C out/android/src
 done
+# The game's thread gets a stack of 64 MB instead of Android's 1 MB: Battlefield 2 deletes its menu's pages one inside the
+# other, and a mod with many pages ran out of stack when the game was quit. Only what is used takes memory.
+SDL_JAVA=out/android/src/SDL3-3.4.20/android-project/app/src/main/java/org/libsdl/app/SDLActivity.java
+sed -i 's/new Thread(new SDLMain(), "SDLThread")/new Thread(null, new SDLMain(), "SDLThread", 64L << 20)/' "$SDL_JAVA"
+grep -q '"SDLThread", 64L << 20)' "$SDL_JAVA" || { echo "the stack of SDL's thread could not be set in $SDL_JAVA"; exit 1; }
 [ -d out/deps/vkd3d-2.1 ] || { mkdir -p out/deps && tar -xJf deps/vkd3d-2.1.tar.xz -C out/deps; }
 [ -d out/deps/mojoshader-ad5dff84830c2863c841f4b1f4e3df78c705b383 ] || tar -xzf deps/mojoshader-ad5dff8.tar.gz -C out/deps
 "$ENGINE" run --rm -v "$PWD":/w:z -w /w bf2-android-build bash -c '

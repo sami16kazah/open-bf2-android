@@ -13,6 +13,7 @@
 #include <unwind.h>
 #include <string>
 
+#include "CrashReport.h"
 #include "FatalText.h"
 
 namespace {
@@ -29,41 +30,6 @@ void openLog(const std::string& path)
     close(fd);
     setvbuf(stdout, nullptr, _IOLBF, 0);
     setvbuf(stderr, nullptr, _IONBF, 0);
-}
-
-struct Frames { int depth; };
-_Unwind_Reason_Code frame(struct _Unwind_Context* context, void* arg)
-{
-    Frames* f = static_cast<Frames*>(arg);
-    const uintptr_t pc = _Unwind_GetIP(context);
-    if (!pc) return _URC_END_OF_STACK;
-    Dl_info info{};
-    if (dladdr(reinterpret_cast<void*>(pc), &info) && info.dli_fname) {
-        const char* lib = strrchr(info.dli_fname, '/');
-        dprintf(2, "  #%02d pc %p %s+0x%lx %s\n", f->depth, reinterpret_cast<void*>(pc), lib ? lib + 1 : info.dli_fname,
-                static_cast<unsigned long>(pc - reinterpret_cast<uintptr_t>(info.dli_fbase)), info.dli_sname ? info.dli_sname : "");
-    } else {
-        dprintf(2, "  #%02d pc %p\n", f->depth, reinterpret_cast<void*>(pc));
-    }
-    return ++f->depth < 48 ? _URC_NO_REASON : _URC_END_OF_STACK;
-}
-
-// A crash prints its stack to the log (library + offset: symbolised against out/android/symbols).
-void crashed(int sig, siginfo_t* info, void*)
-{
-    dprintf(2, "\n[crash] signal %d (%s), fault address %p\n", sig, strsignal(sig), info ? info->si_addr : nullptr);
-    Frames f{0};
-    _Unwind_Backtrace(frame, &f);
-    signal(sig, SIG_DFL);
-    raise(sig);
-}
-
-void crashReports()
-{
-    struct sigaction action {};
-    action.sa_sigaction = crashed;
-    action.sa_flags = SA_SIGINFO;
-    for (int sig : {SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT}) sigaction(sig, &action, nullptr);
 }
 
 } // namespace
@@ -88,8 +54,7 @@ void crashReports()
 [[noreturn]] void bf2AndroidFatal(const char* text)
 {
     dprintf(2, "\n[crash] error: %s\n", bf2FatalLine(text ? text : "").c_str());
-    Frames f{0};
-    _Unwind_Backtrace(frame, &f);
+    crashreport::stack();
     bf2AndroidQuit(1);
 }
 
@@ -110,7 +75,7 @@ JNIEXPORT jboolean JNICALL Java_io_github_sami16kazah_openbf2_GameActivity_nativ
         openLog(logPath);
         env->ReleaseStringUTFChars(log, logPath);
     }
-    crashReports();
+    crashreport::install();
     const char* path = env->GetStringUTFChars(dir, nullptr);
     const bool ok = path && chdir(path) == 0;
     if (path) {

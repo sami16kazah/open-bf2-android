@@ -127,6 +127,13 @@ if (process.argv[2] === 'serve') {
   const A = crash(['0x1f9058', '0x10bd51c', '0x1409530', '0x17ac21c']);
   check('which error', errorOf(A).what === 'signal 11: libaidll.so+0x1f9058 < libbf2_client_pr.so+0x10bd51c < libbf2_client_pr.so+0x1409530');
   check('the same in another game', errorOf(crash(['0x1f9058', '0x10bd51c', '0x1409530', '0x99'], { memory: '0x77', map: 'b' })).what === errorOf(A).what);
+  const detailed = A.replace('  #00 pc', '  thread "SDLThread" (12345), signal code 1\n  Android says: Scudo ERROR: corrupted chunk header at address 0x200007a2c8f5e10\n'
+    + '  the address is in [anon:scudo:primary] (rw-p), 0x1f0 after its start, 0x3fe10 before its end\n  pc 0000006fbb6e271c  lr 0000006fbb6e254c  sp 0000007a2c8f5e10\n  #00 pc')
+    + '  the other threads:\n    thread "sound" (12346)\n    #00 pc 0x1 libopenal.so+0x1 \n    #01 pc 0x3 [vdso]+0x84c __kernel_rt_sigreturn\n    #02 pc 0x3 libSDL3.so+0x4 \n    (no answer)\n';
+  check('the details of a newer build do not make it another error', detailed.length > A.length + 400 && errorOf(detailed).what === errorOf(A).what);
+  kept.clear();
+  check('and it is taken', await send({ body: gzipSync(detailed) }) === 200 && kept.size === 1);
+  kept.clear();
   check('a crash in the driver names it', errorOf(crash(['0x1', '0x2'], { lib: 'libGLES_mali.so' })).what === 'signal 11 in libGLES_mali.so: libbf2_client_pr.so+0x2');
   const other = errorOf(report({ log: '[android] game folder x: ok\n[android] build OpenBF2142 20261229-1510 0522e97, Android 17, X\n[crash] signal 11 (x), fault address 0x8\n'
     + '  #00 pc 0x1 libmain.so+0x11 \n  #01 pc 0x3 [vdso]+0x848 x\n  #02 pc 0x4 libmain.so+0x99 _ZN4\n  #03 pc 0x4 libpython3.14.so+0x7 \n' }));

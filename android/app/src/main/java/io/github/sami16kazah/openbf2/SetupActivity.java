@@ -395,6 +395,12 @@ public class SetupActivity extends Activity {
         for (int i = 0; i < Graphics.LINES.length; i++) if (Graphics.LINES[i] == linesNow) linesIndex = i;
         choice(root, "Resolution (fewer lines are faster and cooler, more are sharper; the picture always fills the screen)",
                 Graphics.LINES_NAMES, linesIndex, v -> Graphics.setLines(game, Graphics.LINES[v]));
+        // object textures at most this large, for mods with far larger ones than the game's (gles/TextureLimit.h)
+        int textureIndex = 0;
+        final int textureNow = Graphics.textureSize(game);
+        for (int i = 0; i < Graphics.TEXTURE_SIZES.length; i++) if (Graphics.TEXTURE_SIZES[i] == textureNow) textureIndex = i;
+        choice(root, "Largest textures of vehicles, weapons and buildings (smaller ones need less memory, for big mods)",
+                Graphics.TEXTURE_NAMES, textureIndex, v -> Graphics.setTextureSize(game, Graphics.TEXTURE_SIZES[v]));
         final CheckBox showFps = check(root, "Show the frame rate and the battery's temperature in the game", Graphics.showFps(game));
         showFps.setOnCheckedChangeListener((b, on) -> Graphics.setShowFps(game, on));
         // touch controls (FpsPad)

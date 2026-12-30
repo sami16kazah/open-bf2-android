@@ -31,9 +31,15 @@
 #include <tuple>
 #include <vector>
 
+#include <unistd.h>
+#include "TextureLimit.h"
+
 // Where the main loop's time goes, for perfNote below.
 double bf2PerfMs[8];
 unsigned bf2PerfSteps;
+// For the next texture the device creates (bf2NextTextureStorage): how often its sides are halved while it is unpacked, and
+// whether only the graphics memory holds it (nobody reads it back).
+static struct { unsigned halvings; bool graphicsOnly; } gNextTexture;
 
 namespace bf2metal {
 
@@ -385,6 +391,7 @@ static void decodeBlocks(unsigned f, const unsigned char* src, unsigned pitch, u
 // What textures hold (GPU storage, and the DXT blocks kept for read locks), logged in 64 MB steps with
 // the process's resident memory: a phone ends a game that outgrows its memory without a crash report.
 static std::size_t gTextureBytes = 0, gBlockBytes = 0, gNoted = 0;
+static unsigned gHalved = 0; // textures made smaller while they were unpacked (TextureLimit.h)
 static void memoryNote()
 {
     const std::size_t total = gTextureBytes + gBlockBytes, step = std::size_t(64) << 20;
@@ -399,6 +406,25 @@ static void memoryNote()
         std::fclose(status);
     }
     glesLog("memory: textures %zu MB + kept DXT blocks %zu MB, process resident %ld MB", gTextureBytes >> 20, gBlockBytes >> 20, rss >> 10);
+}
+// The largest side the next object texture may have now, 0 = any. The log names each step.
+static unsigned objectTextureSide()
+{
+    static const bf2texture::Choice choice = bf2texture::choice(std::getenv("BF2_TEXTURE_LIMIT"));
+    static const std::size_t budget = [] {
+        if (const char* mb = std::getenv("BF2_TEXTURE_BUDGET_MB")) return std::size_t(std::max(1l, std::atol(mb))) << 20;       // for tests
+        const long pages = sysconf(_SC_PHYS_PAGES), page = sysconf(_SC_PAGESIZE);
+        return pages > 0 && page > 0 ? bf2texture::budget(std::size_t(pages) * std::size_t(page)) : std::size_t(0);
+    }();
+    static unsigned said = 0;
+    const unsigned side = bf2texture::side(choice, gTextureBytes + gBlockBytes, budget);
+    if (side != said) {
+        const std::string most = side ? "at most " + std::to_string(side) + " pixels a side" : "at their full size";
+        glesLog("object textures load %s now: %zu of %zu MB for textures taken (%u halved while unpacking so far)", most.c_str(),
+                (gTextureBytes + gBlockBytes) >> 20, budget >> 20, gHalved);
+    }
+    said = side;
+    return side;
 }
 
 // ------------------------------------------------------------------------------------------ GL state cache
@@ -599,7 +625,10 @@ struct Texture {
     unsigned format = 0, width = 0, height = 0, depth = 1, levels = 1, kind = 0;
     GlFormat gl;
     std::size_t bytes = 0; // GPU storage, every level and face
-    // DXT: the blocks as uploaded, by level and slice, so that read locks return them.
+    unsigned halvings = 0; // the storage has the sides halved this often (TextureLimit.h); DXT, one level, 2D
+    bool graphicsOnly = false;
+    unsigned filled = 0;   // its levels with a picture, one bit each (graphicsOnly)
+    // DXT: the blocks as uploaded, by level and slice, so that read locks return them (not for graphicsOnly).
     std::map<std::pair<unsigned, unsigned>, std::vector<unsigned char>> blocks;
 };
 // bytes is the processor's copy; a draw sends what was written since the last one. The engine appends a few
@@ -737,7 +766,7 @@ static void makeTexture(Texture& t)
     gs::textureForEdit(t.target, t.id);
     if (t.target == GL_TEXTURE_3D)
         glTexStorage3D(t.target, GLsizei(t.levels), t.gl.internal, GLsizei(t.width), GLsizei(t.height), GLsizei(t.depth));
-    else glTexStorage2D(t.target, GLsizei(t.levels), t.gl.internal, GLsizei(t.width), GLsizei(t.height));
+    else glTexStorage2D(t.target, GLsizei(t.levels), t.gl.internal, GLsizei(t.width >> t.halvings), GLsizei(t.height >> t.halvings));
     glTexParameteri(t.target, GL_TEXTURE_SWIZZLE_R, t.gl.swizzle[0]);
     glTexParameteri(t.target, GL_TEXTURE_SWIZZLE_G, t.gl.swizzle[1]);
     glTexParameteri(t.target, GL_TEXTURE_SWIZZLE_B, t.gl.swizzle[2]);
@@ -780,9 +809,15 @@ Texture* createTexture(Frame*, unsigned w, unsigned h, unsigned d, unsigned leve
     t->format = f; t->gl = glFormat(f); t->width = w; t->height = h; t->depth = std::max(1u, d);
     t->levels = std::max(1u, levels); t->kind = kind;
     t->target = kind == 5 ? GL_TEXTURE_CUBE_MAP : kind == 4 ? GL_TEXTURE_3D : GL_TEXTURE_2D;
+    if (formatBlock(f) > 1 && t->target == GL_TEXTURE_2D) {
+        t->graphicsOnly = gNextTexture.graphicsOnly;
+        if (t->levels == 1) t->halvings = gNextTexture.halvings;
+        if (t->halvings) ++gHalved;
+    }
+    gNextTexture = {};
     makeTexture(*t);
     for (unsigned l = 0; l < t->levels; ++l)
-        t->bytes += std::size_t(std::max(1u, w >> l)) * std::max(1u, h >> l) * (kind == 4 ? std::max(1u, t->depth >> l) : 1u) * t->gl.bytes;
+        t->bytes += std::size_t(std::max(1u, w >> (l + t->halvings))) * std::max(1u, h >> (l + t->halvings)) * (kind == 4 ? std::max(1u, t->depth >> l) : 1u) * t->gl.bytes;
     if (kind == 5) t->bytes *= 6;
     gTextureBytes += t->bytes;
     memoryNote();
@@ -1008,7 +1043,12 @@ static void uploadRect(Texture* t, unsigned level, unsigned slice, unsigned x, u
     std::vector<unsigned char> rows;
     for (unsigned k = 0; k < d; ++k) {
         const unsigned char* src = bytes + std::size_t(k) * image;
-        if (formatBlock(t->format) > 1) {
+        if (t->halvings) {
+            decodeBlocks(t->format, src, pitch, w, h, false, rows);
+            const bool packed = t->gl.type == GL_UNSIGNED_SHORT_5_5_5_1;
+            for (unsigned n = 0; n < t->halvings; ++n) bf2texture::halve(rows, w, h, packed);
+            if (packed) bf2texture::packRgb5a1(rows);
+        } else if (formatBlock(t->format) > 1) {
             decodeBlocks(t->format, src, pitch, w, h, t->gl.type == GL_UNSIGNED_SHORT_5_5_5_1, rows);
         } else {
             rows.resize(std::size_t(w) * h * t->gl.bytes);
@@ -1052,7 +1092,8 @@ bool transfer(Frame* f, Texture* t, unsigned level, unsigned slice, void* bytes,
     const std::size_t blockRows = (h + 3) / 4;
     const std::size_t size = d > 1 ? std::size_t(image) * (d - 1) + std::size_t(pitch) * blockRows : std::size_t(pitch) * blockRows;
     if (upload) {
-        if (blocks) {
+        t->filled |= 1u << level;
+        if (blocks && !t->graphicsOnly) {
             auto& kept = t->blocks[{level, slice}];
             gBlockBytes -= kept.size();
             kept.assign(p, p + size);
@@ -1064,6 +1105,11 @@ bool transfer(Frame* f, Texture* t, unsigned level, unsigned slice, void* bytes,
     }
     if (blocks) {
         auto it = t->blocks.find({level, slice});
+        if (it == t->blocks.end() && t->graphicsOnly && (t->filled >> level & 1)) {
+            static bool said = false;
+            if (!said) glesLog("a texture of %ux%u, format %u, was read back, but only the graphics memory has it (it reads as black)", t->width, t->height, t->format);
+            said = true;
+        }
         if (it == t->blocks.end()) std::memset(p, 0, size);
         else std::memcpy(p, it->second.data(), std::min(it->second.size(), size));
         return true;
@@ -1074,6 +1120,8 @@ bool uploadRegion(Frame*, Texture* t, unsigned level, unsigned slice, unsigned x
                   const void* bytes, unsigned pitch)
 {
     if (!t || !t->id) return false;
+    if (t->halvings && (x || y || width != t->width || height != t->height)) return false;     // whole pictures only
+    t->filled |= 1u << level;
     uploadRect(t, level, slice, x, y, width, height, 1, static_cast<const unsigned char*>(bytes), pitch, 0);
     return true;
 }
@@ -1815,6 +1863,11 @@ bool draw(Frame* f, const DrawCall& c, std::string& error)
 }
 
 } // namespace bf2metal
+
+// The engine's texture loader (TextureManager::loadTextureFromFile) asks these before it creates a file's texture.
+bool bf2IsObjectTexture(const char* file) { return bf2texture::ofObject(file); }
+unsigned bf2ObjectTextureHalvings(unsigned width, unsigned height) { return bf2texture::halvings(width, height, bf2metal::objectTextureSide()); }
+void bf2NextTextureStorage(unsigned halvings, bool graphicsOnly) { gNextTexture = {halvings, graphicsOnly}; }
 
 // SkyDome.cpp, around its reads of the sun's occlusion query (see occlusionResult).
 extern "C" void bf2GlesLateOcclusionCounts(bool counts) { bf2metal::gLateOcclusionCounts = counts; }

@@ -321,6 +321,7 @@ public class GameActivity extends SDLActivity {
             Os.setenv("BF2_VIDEO_SCHEME", Integer.toString(Graphics.scheme(graphics)), true);
             Os.setenv("BF2_VIEW_DISTANCE", Graphics.viewDistance(graphics), true);
             Os.setenv("BF2_ULTRA_LOW", graphics == Graphics.ULTRA_LOW ? "1" : "0", true);
+            Os.setenv("BF2_TEXTURE_LIMIT", Graphics.textureLimit(SetupActivity.gameDir(this)), true);
             // the launcher's frame rate limit (the engine's lockFps; 0 = none)
             Os.setenv("BF2_FPS_CAP", Integer.toString(Graphics.fpsCap(SetupActivity.gameDir(this))), true);
             Graphics.applyToProfiles(state, graphics);

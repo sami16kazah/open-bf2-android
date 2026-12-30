@@ -7668,6 +7668,93 @@ index eb9d61e6..fbe75f17 100644
  }
  
  // PE 0x10103A70, +0x0C.
+diff --git a/Code/BF2/Geom/Terrain.cpp b/Code/BF2/Geom/Terrain.cpp
+index 9f9ac967..a7774199 100644
+--- a/Code/BF2/Geom/Terrain.cpp
++++ b/Code/BF2/Geom/Terrain.cpp
+@@ -1982,6 +1982,12 @@ void Terrain::setupWater()
+             //   and calls), and load()'s answer is dropped: a missing or malformed file leaves
+             //   the list with no frames, which the 2D samplers do not survive (TerrainDraw.cpp).
+             m_waterTextureList->load(name);
++            // [CHOSEN, not recovered] port: one empty frame then, which draws as no texture
++            if (m_waterTextureList->frameCount < 1)
++            {
++                m_waterTextureList->frames[0] = 0;
++                m_waterTextureList->frameCount = 1;
++            }
+         }
+     }
+ 
+@@ -2104,11 +2110,13 @@ bool TerrainWaterFrameList::load(std::string path)
+     Token token = tokenizer.token(0);                                          // the first token, copied
+     while (token != tokenizer.token(tokenizer.count()))                        // line and column only
+     {
++        if (frameCount >= static_cast<int>(sizeof(frames) / sizeof(frames[0])))
++            break;                      // [CHOSEN, not recovered] port: a mod's longer list keeps its first 16 frames
+         std::string name;
+         dx9rend::pathStripExtension(name, std::string(token.text.c_str()));
+         frames[frameCount] = static_cast<dx9rend::EngineTexture*>(
+             dx9rend::textureManagerGetTexture(name));
+-        ++frameCount;                                                          // unbounded
++        ++frameCount;
+         ++token;
+         ::atoi(token.text.c_str());                                            // parsed and dropped
+         ++token;
+@@ -2202,6 +2210,8 @@ void TerrainWaterFrameList::destroy()
+ {
+     for (int i = 0; i < frameCount; ++i)
+     {
++        if (!frames[i])
++            continue;                      // port: the empty frame of a list without any (setUpWater)
+         dx9rend::textureManagerEvictFromCache(frames[i]);
+         dx9rend::EngineTexture* const frame = frames[i];
+         if (!--frame->refCount)
+diff --git a/Code/BF2/Geom/Terrain.h b/Code/BF2/Geom/Terrain.h
+index 31b67123..fd867eff 100644
+--- a/Code/BF2/Geom/Terrain.h
++++ b/Code/BF2/Geom/Terrain.h
+@@ -302,6 +302,15 @@ struct TerrainWaterFrameList
+ {
+     TerrainWaterFrameList();              // sub_10014EB0 - Terrain.cpp
+ 
++    // [CHOSEN, not recovered] port: phase back to [0, 1), 0 when it is no number (TerrainDraw.cpp)
++    void keepInCycle()
++    {
++        if (phase < 0.0f && phase > -1.0f)
++            phase += 1.0f;                // time running backwards
++        if (!(phase >= 0.0f && phase < 1.0f))
++            phase = 0.0f;
++    }
++
+     dx9rend::EngineTexture* frames[16];   // +0x00  left as allocated by the constructor
+     int                     frameCount;   // +0x40  signed (the destroy loop tests `jle` / `jl`, the
+                                           //        second sampler divides with `idiv`)
+diff --git a/Code/BF2/Geom/TerrainDraw.cpp b/Code/BF2/Geom/TerrainDraw.cpp
+index db5ad43c..175dfee1 100644
+--- a/Code/BF2/Geom/TerrainDraw.cpp
++++ b/Code/BF2/Geom/TerrainDraw.cpp
+@@ -278,7 +278,9 @@ void Terrain::updateWaterConstants()
+         // period every texture offset jumps by a whole number for scroll values with one decimal,
+         // which covers the stock levels. The 2D arm below stays retail: it uses the constant as a
+         // 0..1 frame blend.
+-        const double cycle = dx9rend::g_waterClock / getWaterAnimSpeed();             // vslot +0x90
++        const float speed = getWaterAnimSpeed();                                      // vslot +0x90
++        // [CHOSEN, not recovered] port: still water at speed 0, not a cycle time that is no number (as in the 2D arm below)
++        const double cycle = speed != 0.0f ? dx9rend::g_waterClock / speed : 0.0;
+         constantF(412) = static_cast<float>(std::fmod(cycle, kWater3DCyclePeriod));  // WaterCycleTime
+     }
+     else
+@@ -293,6 +295,10 @@ void Terrain::updateWaterConstants()
+ #else
+         m_waterTextureList->phase = cycle - static_cast<float>(static_cast<int>(cycle));
+ #endif
++        // [CHOSEN, not recovered] port: a level whose waterAnimSpeed is 0 makes the cycle infinite, and the frame's index
++        // the lowest integer. In retail's 32-bit addresses that wrapped around to the first frame; 64 bits read far
++        // outside the list (a mod's map ended at its first picture). The water stands still there now.
++        m_waterTextureList->keepInCycle();
+         dx9rend::raShaderConstantsSetEngineTexture(0x1A8, m_waterTextureList->currentFrame());  // sub_10014EC0, WaterMapFrame0
+         dx9rend::raShaderConstantsSetEngineTexture(0x1B0, m_waterTextureList->nextFrame());     // sub_10014EF0, WaterMapFrame1
+         constantF(412) = m_waterTextureList->frameBlend();                                      // sub_10014F30, WaterCycleTime
 diff --git a/Code/BF2/Geom/UndergrowthSystemRender.cpp b/Code/BF2/Geom/UndergrowthSystemRender.cpp
 index 51467bb0..f72280fe 100644
 --- a/Code/BF2/Geom/UndergrowthSystemRender.cpp
@@ -8461,7 +8548,7 @@ index 00000000..9b59ea88
 +
 +#endif // MATH_FRUSTUM_WIDESCREEN_H
 diff --git a/Code/BF2/Menu/BF2HudManager.cpp b/Code/BF2/Menu/BF2HudManager.cpp
-index 19eb62ea..e3bd67a9 100644
+index 19eb62ea..55678441 100644
 --- a/Code/BF2/Menu/BF2HudManager.cpp
 +++ b/Code/BF2/Menu/BF2HudManager.cpp
 @@ -33,6 +33,8 @@
@@ -8482,7 +8569,20 @@ index 19eb62ea..e3bd67a9 100644
  namespace dice { namespace hfe { namespace world { extern IBase* scoreManager; } } }
  namespace dice { namespace hfe { namespace io { extern IBase* controlMapManager; } } }
  namespace dice { namespace hfe { namespace hud {
-@@ -324,6 +326,19 @@ void BF2HudManager::createSquad(std::string name)
+@@ -315,7 +317,11 @@ void BF2HudManager::createSquad(std::string name)
+         m_field138->leaveAndReinvite();
+     }
+     if (squad > -1 && world::playerManager->getPlayersInSquad(player->getTeam(), squad).empty()) {
+-        if (name.empty()) name = defaultSquadNames[findEmptySquad(player->getTeam())].c_str();
++        if (name.empty()) {
++            // [CHOSEN, not recovered] port: the player's own squad's name when no other is free (-1)
++            const int empty = findEmptySquad(player->getTeam());
++            name = defaultSquadNames[empty > 0 ? empty : squad].c_str();
++        }
+         const int id = player->getId();
+         const int team = player->getTeam();
+         static_cast<ISquadManager*>(squadManager)->setSquadName(team, squad, id, name, false);
+@@ -324,6 +330,19 @@ void BF2HudManager::createSquad(std::string name)
  
  void BF2HudManager::setDone(bool done)
  {
@@ -8502,7 +8602,7 @@ index 19eb62ea..e3bd67a9 100644
      m_field24a = done;
      if (done) {
          setMode(0, true);
-@@ -337,6 +352,17 @@ void BF2HudManager::setDone(bool done)
+@@ -337,6 +356,17 @@ void BF2HudManager::setDone(bool done)
              gameLogic->selectSpawnGroup(player, m_field11c->m_selectedSpawnGroup[m_field11c->m_selectedTeam]);
              m_field2a8 = m_field2ac;
              hudManager->disableVOHelpMessage(60);
@@ -8520,7 +8620,7 @@ index 19eb62ea..e3bd67a9 100644
          }
          m_field138->setCreateMode(false);
      }
-@@ -1281,7 +1307,7 @@ std::wstring BF2HudManager::toWideString(const std::string& text)
+@@ -1281,7 +1311,7 @@ std::wstring BF2HudManager::toWideString(const std::string& text)
      const std::size_t converted = std::mbstowcs(buffer, text.c_str(), text.size() + 1);
      std::wstring result;
      if (converted == static_cast<std::size_t>(-1))
@@ -9456,6 +9556,47 @@ index 44f49199..ff030602 100644
          if (hudManager->getQuestionManager())
              hudManager->getQuestionManager()->removeQuestions(3, -1, true, 0.0f);
          gameLogic->selectTeam(player, team);
+diff --git a/Code/BF2/Menu/HudSquad.cpp b/Code/BF2/Menu/HudSquad.cpp
+index 4fa58799..057bab8a 100644
+--- a/Code/BF2/Menu/HudSquad.cpp
++++ b/Code/BF2/Menu/HudSquad.cpp
+@@ -100,7 +100,17 @@ void HudSquad::finishSquadCreate()
+     auto* player = world::playerManager->getLocalHumanPlayer();
+     if (!m_createVisible && player) {
+         const int team = player->getTeam();
+-        const int index = hudManager->findEmptySquad(team);
++        int index = hudManager->findEmptySquad(team);
++        // [CHOSEN, not recovered] port: all nine squads can be taken (bots fill them). Retail then reads the name before
++        // the first one, which ends the game. A player alone in a squad takes the same one again; others get the message.
++        if (index < 0 && player->getSquadId() > 0
++            && world::playerManager->getNrOfPlayersInSquad(team, player->getSquadId()) == 1)
++            index = player->getSquadId();
++        if (index < 0) {
++            hudManager->addServerChat(hudManager->getLocalizedString("HUD_HUD_SQUAD_MAX_REACHED"), 0);
++            g_bfSound->playSound(std::string("warning"));
++            return;
++        }
+         const int repeatedTeam = player->getTeam();
+         const std::string name = getAvailableSquadName(repeatedTeam, index);
+         hudManager->setSquadEditText(name);
+@@ -882,13 +892,15 @@ void HudSquad::refreshCreateTag(bool resetLocked)
+ }
+ std::string HudSquad::getAvailableSquadName(int team, unsigned int index)
+ {
++    // [CHOSEN, not recovered] port: never past the 27 names (retail's bound below is the array's size in bytes).
++    const unsigned int last = sizeof(defaultSquadNames) / sizeof(defaultSquadNames[0]) - 1;
++    if (index > last) index = last;
+     for (int squad = 0; squad < 10; ++squad) {
+         if (world::playerManager->getNrOfPlayersInSquad(team, squad) > 0) {
+             ISquadInfo* info = static_cast<ISquadManager*>(squadManager)->getSquadInfo(team, squad);
+             if (info && defaultSquadNames[index] == info->getSquadName()) {
+                 // Retail compares with756 (the VC7.1 array byte size), not27.
+-                // Preserve this missing element-bound check; no native sizeof substitution.
+-                if (index < 0x2f4u) return getAvailableSquadName(team, index + 1);
++                if (index < last) return getAvailableSquadName(team, index + 1);
+                 break;
+             }
+         }
 diff --git a/Code/BF2/Menu/ServerBrowser.cpp b/Code/BF2/Menu/ServerBrowser.cpp
 index d7e04f1f..32c541d7 100644
 --- a/Code/BF2/Menu/ServerBrowser.cpp
@@ -11993,10 +12134,24 @@ index d15dad63..fc206153 100644
      // sub_10016D80 over the root, then the head relinked to itself and the size zeroed.
      atlas->entries.clear();
 diff --git a/Code/BF2/RendDX9/TextureManager.cpp b/Code/BF2/RendDX9/TextureManager.cpp
-index b45970b7..c51f94a6 100644
+index b45970b7..e2b69dc2 100644
 --- a/Code/BF2/RendDX9/TextureManager.cpp
 +++ b/Code/BF2/RendDX9/TextureManager.cpp
-@@ -776,6 +776,9 @@ EngineTexture* TextureManager::create2DOrVolumeTexture(unsigned int w, unsigned
+@@ -35,6 +35,13 @@
+ #include <vector>
+ #include <cstdio>
+ 
++#if defined(BF2_GFX_GLES)
++// gles/GlesBridge.cpp, gles/TextureLimit.h: textures of objects get smaller as the phone's memory fills
++bool bf2IsObjectTexture(const char* file);
++unsigned bf2ObjectTextureHalvings(unsigned width, unsigned height);
++void bf2NextTextureStorage(unsigned halvings, bool graphicsOnly);
++#endif
++
+ 
+ // D3DXGetImageInfoFromFileInMemory (the call at 0x10018842) and D3DXSaveTextureToFileA
+ // (textureManagerSaveTexture, sub_10017F90, IAT 0x101DB4BC) are static imports of d3dx9_25.dll.
+@@ -776,6 +783,9 @@ EngineTexture* TextureManager::create2DOrVolumeTexture(unsigned int w, unsigned
  
      // the volume arm - and, after a double-OOM give-up, the arm the shipped body reaches with
      // texVol NULL, where this QI dereferences it. See the function comment.
@@ -12006,7 +12161,32 @@ index b45970b7..c51f94a6 100644
      desc[5] = 4;                                           // D3DRTYPE_VOLUMETEXTURE
      texVol->QueryInterface(kIID_BaseTexture9, reinterpret_cast<void**>(&base));
      textureAttach(tex, base, desc);
-@@ -924,10 +927,27 @@ EngineTexture* TextureManager::loadTextureFromFile(const std::string& name, Engi
+@@ -915,6 +925,24 @@ EngineTexture* TextureManager::loadTextureFromFile(const std::string& name, Engi
+     }
+     seekPastHeaderAndSkippedMips(stream, info, mipSkip);   // return value ignored, as shipped
+ 
++#if defined(BF2_GFX_GLES)
++    // [CHOSEN, not recovered] port: a phone unpacks DXT textures, and a mod with thousands of large ones outgrows its
++    // memory. The file's smaller levels are taken where it has them; one without is halved while it is unpacked.
++    const bool ofObject = info.ResourceType == D3DRTYPE_TEXTURE && bf2IsObjectTexture(path.c_str());
++    if (const unsigned smaller = ofObject ? bf2ObjectTextureHalvings(info.Width, info.Height) : 0u)
++    {
++        const unsigned int width = info.Width;
++        info = originalInfo;
++        seekPastHeaderAndSkippedMips(stream, info, mipSkip + static_cast<int>(smaller));
++        unsigned left = smaller;
++        while (left && (info.Width << (smaller - left)) < width)
++            --left;                                        // each level skipped is one halving less to do
++        bf2NextTextureStorage(left, true);
++    }
++    else
++        bf2NextTextureStorage(0, ofObject);
++#endif
++
+     int savedManaged = 0;
+     if (tex)
+     {
+@@ -924,10 +952,27 @@ EngineTexture* TextureManager::loadTextureFromFile(const std::string& name, Engi
  
      EngineTexture* result = 0;
  
@@ -12034,7 +12214,7 @@ index b45970b7..c51f94a6 100644
          const int bpp = bitsPerPixel(fmt);
          for (unsigned int mip = 0; mip < info.MipLevels; ++mip)
          {
-@@ -946,6 +966,8 @@ EngineTexture* TextureManager::loadTextureFromFile(const std::string& name, Engi
+@@ -946,6 +991,8 @@ EngineTexture* TextureManager::loadTextureFromFile(const std::string& name, Engi
          const unsigned int fmt = info.Format;
          result = create2DOrVolumeTexture(info.Width, info.Height, info.Depth, fmt,
                                           info.MipLevels, 0, tex);
@@ -12043,7 +12223,7 @@ index b45970b7..c51f94a6 100644
          const int bpp = bitsPerPixel(fmt);
          for (unsigned int mip = 0; mip < info.MipLevels; ++mip)
          {
-@@ -953,7 +975,10 @@ EngineTexture* TextureManager::loadTextureFromFile(const std::string& name, Engi
+@@ -953,7 +1000,10 @@ EngineTexture* TextureManager::loadTextureFromFile(const std::string& name, Engi
              int h = static_cast<int>(info.Height >> mip); if (h < 1) h = 1;
              int d = static_cast<int>(info.Depth >> mip);  if (d < 1) d = 1;
              TextureLockRecord* rec = textureLock(result, mip, 0x7FFFFFFF);

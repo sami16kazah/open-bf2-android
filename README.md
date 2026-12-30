@@ -31,6 +31,17 @@ without crashing, including the whole-map 64-player layers of community packs. T
   original map files are added (see [Online play](#online-play-openspy-bf2hub)).
 - Other mods added with the launcher's Add mods (Desert Conflict Xtended, Alpha Project, AIX 2.0).
 
+New in [v261230](https://github.com/sami16kazah/open-bf2-android/releases/tag/v261230), fixes from the newest crash logs, checked on
+a PC but not on a phone yet:
+
+- **Big mods on High need much less memory.** Android closed the game while DZB2 loaded, because its textures took over 6 GB. Now
+  the textures of vehicles, weapons, soldiers and buildings load smaller as they fill the phone's memory. The launcher's
+  new "Largest textures" option sets a limit (1024, 512 or 256 pixels) or keeps them at full size.
+- **Creating a squad while all nine are taken no longer ends the game.** You get the game's "maximum number of squads" message.
+- **Maps whose water stands still no longer end the game when they start** (Aberdeen Dawn in RUSmarines).
+- **Quitting a mod with a very large menu no longer crashes** (RUSmarines).
+- **Crash logs say more**, so that more crashes can be explained.
+
 New in [v2026.12.29.6](https://github.com/sami16kazah/open-bf2-android/releases/tag/v2026.12.29.6), two fixes for mods from crash
 logs, checked on a PC. Reports from phones are welcome:
 
@@ -239,8 +250,8 @@ Other mods may work: please report how it went in an [issue](https://github.com/
 Reported by [a player](https://github.com/sami16kazah/open-bf2-android/issues/10) as playable: AIX, Rusmarins, IDF, BF2 2043,
 Iron Will, Heat of Battle and Extreme Deathmatch. They needed a raised effect limit and one line taken out of the mods' Python
 files, and the app does both itself now. Some also needed their `Nametag.fx` (in `Shaders_client.zip`) replaced with
-Battlefield 2's; since v2026.12.28.2 that should not be needed. Rusmarins needs Medium graphics or lower because of its
-large textures. Thermal vision in mods did nothing up to v2026.12.28.2; v2026.12.28.3 fixes that.
+Battlefield 2's; since v2026.12.28.2 that should not be needed. Rusmarins needed Medium graphics or lower because of its
+large textures; the launcher's "Largest textures" is meant to end that, but nobody has tried it on a phone yet. Thermal vision in mods did nothing up to v2026.12.28.2; v2026.12.28.3 fixes that.
 
 ## 64-player maps
 
@@ -317,6 +328,9 @@ How it works: [docs/bot-navigation.md](docs/bot-navigation.md).
   a quarter of the memory, which big maps need on a phone. Very low, for older phones or ones that get hot,
   loads them at an eighth, uses the game's lowest settings and a shorter view, and draws 540 lines instead of
   720. Ultra low goes below the game's lowest settings (see [Performance and heat](#performance-and-heat)).
+- Largest textures (launcher): mods with thousands of large textures need more memory than a phone has. Automatic (the
+  default) loads the textures of vehicles, weapons, soldiers and buildings smaller as they fill the phone's memory, the
+  first ones at full size. Or choose 1024, 512 or 256 pixels at most, or always full size. The menu and the ground keep theirs.
 - Frame rate limit (launcher): 20, 30, 45, 60 (the default), 90, 120 fps or off. A lower limit is steadier, cooler
   and saves battery. The game also asks Android for the screen rate that fits the limit (60 Hz for 30 and 60,
   90 Hz for 45 and 90 where the screen has it, the fastest when off), so 90 and 120 need a screen that fast.
@@ -456,6 +470,7 @@ How it works: [docs/bot-navigation.md](docs/bot-navigation.md).
 - Resolution (launcher): fewer lines are the quickest way to help the graphics chip; 540 or 450 suit phones that get hot.
 - Graphics: Very low has textures at an eighth, the game's lowest settings, a shorter view and 540 drawn lines; Medium is
   the default; High needs a lot of memory on big maps.
+- Largest textures (launcher): for big mods on High. If Android closes the game while a map loads, choose 1024 or 512 pixels.
 - Ultra low is for very old phones. In the logs of slow phones the processor is the limit, not the graphics chip, so it takes
   work from the processor: small and far things are left out sooner (soldiers and vehicles are not), no grass, trees and
   particles end nearer, bots plan and look a little less often, and the view is shorter, with fog to match (at least 150 m,
@@ -490,6 +505,7 @@ developer. Choose **Always send**, **Only this one** or **Never**; the launcher 
 yes nothing is sent, and the log of a game that ended well is never sent. The same error is sent once from each phone.
 
 - In a log: the phone model and Android version, the app's settings, the mod and its file names, the map, and the game's messages.
+  After a crash also where in the program it was, the processor's registers, and what the app's other threads were doing.
 - Taken out on the phone: your player and profile names, passwords, CD keys, e-mail and network addresses. Names of other
   players can still be in a mod's own messages.
 - The log goes to a private inbox at Cloudflare. It keeps only plain text in the app's own log format, and full
@@ -574,7 +590,8 @@ your own copy of Project Reality: BF2 1.9. The port reads the game data from you
   fixes (bots that move and do not crash on 32/64-player maps, all weapons unlocked, mines after a map
   change), its speed-ups (the shader effect runtime, uploads, the frame rate limit) and its log lines.
 - `navmesh/`: makes the bots' navigation data for whole maps ([docs/bot-navigation.md](docs/bot-navigation.md)).
-- `gles/`: the OpenGL ES 3 bridge (`GlesBridge.cpp`) and the GLSL shader fix-ups (`GlslPatch.inc`).
+- `gles/`: the OpenGL ES 3 bridge (`GlesBridge.cpp`), the GLSL shader fix-ups (`GlslPatch.inc`) and how large object
+  textures may be (`TextureLimit.h`).
 - `project-reality/`: what the engine needs for Project Reality (Python 2.7 and the functions its scripts call).
 - `android/`: the app. The launcher (`SetupActivity.java`) imports the game data, adds maps and mods, and
   holds the bot, graphics, touch and online settings. `MapSizes.java` makes the bot layers for every map

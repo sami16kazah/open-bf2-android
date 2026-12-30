@@ -646,3 +646,26 @@ more than its share.
 - [x] Menu backgrounds of one picture (2026-12-29, from crash logs; checked with tools/test_still_movie.sh, not yet on a phone): the menu ran at 8-9 frames
       a second with "zcf" (menu.bik: 1920x1280, 1 frame) on a Redmi Note 8 Pro and at 13 with "CMR" (1920x977, 1 frame). A menu movie
       loops, so its only picture was decoded and copied at every step. `Video::doFrame` does it once, and again after a device reset.
+- [x] A new squad while all nine are taken ended the game (2026-12-30, from a crash log; checked with tools/test_squad_water.sh, not
+      yet on a phone): `findEmptySquad` answers -1 then, and the name was read from there. The player now gets the game's own "maximum
+      number of squads" message, and one who is alone in a squad takes it again (`HudSquad::finishSquadCreate`, `BF2HudManager::createSquad`).
+- [x] A map whose water stands still ended the game at its first picture (2026-12-30, from two crash logs, RUSmarines "Aberdeen_Dawn_BFDS";
+      checked with tools/test_squad_water.sh, not with the mod): the log shows an infinite place in the water's cycle, which a
+      waterAnimSpeed of 0 gives (the map's file was not seen). Retail's 32-bit address wrapped around to the first picture, 64 bits do not.
+      `TerrainWaterFrameList::keepInCycle` puts it back to the first. A list of more than 16 pictures, or none, is safe too.
+- [x] Quitting a mod with a very deep menu ended in a crash (2026-12-30, from two crash logs, RUSmarines; not yet tried with it): the
+      menu's nodes are deleted one inside the other, 128 bytes of stack each, and SDL's Java thread has Android's 1 MB.
+      tools/build_android_deps.sh gives it 64 MB (`SDLActivity.java`), of which only the used part takes memory.
+- [x] Mods with thousands of large textures ran out of memory on High (2026-12-30, issue 16 and its log: DZB2 on an 11 GB phone, 5.4 GB of
+      unpacked textures and 1.3 GB of their DXT blocks before Android ended it; not yet on a phone). `gles/TextureLimit.h`: textures may take
+      35 % of the phone's memory; from 40 % of that on, the next object textures load with at most 1024 pixels a side, from 60 % 512, from
+      85 % 256. Files with smaller levels start at one of those; most of DZB2's have a single level and are halved while they
+      are unpacked. Only `objects/`: the menu must stay readable and the engine reads some of a map's textures back. Object textures also no
+      longer keep their DXT blocks. Worked out from the textures in that log: 3.3 GB instead of 6.7. In three other logs
+      (850 to 1050 textures each) at most 5 would shrink at 11 GB, 21 at 7.4 GB and 147 at 3.7 GB. Launcher: "Largest textures" (BF2_TEXTURE_LIMIT). Tests: tools/test_texture_limit.sh.
+      An idea for later: packing them again as ETC2 would keep full size at a quarter of the memory, at the cost of loading time.
+- [x] A crash says more (2026-12-30; android/jni/CrashReport.h, the same file in the Battlefield 2142 port; tools/test_crash_report.sh, not yet
+      seen from a phone): the thread, Android's own message (a damaged heap is only named there: bionic keeps it in a mapping called
+      "abort message" since Android 10), what memory the bad address is in, the registers, whether the stack was full, and the stacks of
+      the other threads. One thread reports while others that crash wait; before, two at once wrote into each other. The lines
+      the inbox sorts crashes by are unchanged.

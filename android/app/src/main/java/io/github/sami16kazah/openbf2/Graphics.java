@@ -23,6 +23,9 @@ import java.util.List;
  * left out sooner, there is no grass, and the fog comes closer with the view.</li>
  * <li>The player can choose the lines too (.render-lines), whatever the preset.</li>
  * <li>BF2_FPS_CAP: frames a second at most (0 = no limit), the engine's lockFps.</li>
+ * <li>BF2_TEXTURE_LIMIT: the largest textures of vehicles, weapons, soldiers and buildings (.texture-size), for mods whose
+ * textures are far larger than the game's. By itself the game makes them smaller as they fill the phone's memory
+ * (gles/TextureLimit.h).</li>
  * </ul>
  */
 final class Graphics {
@@ -60,12 +63,19 @@ final class Graphics {
             "360 lines (blurry)", "450 lines", "540 lines",
             "640 lines", "720 lines", "900 lines", "1080 lines (sharpest, needs a fast phone)"};
 
+    /** The largest object textures' choices, in pixels a side (0 = as the memory allows, -1 = never smaller), and their names. */
+    static final int[] TEXTURE_SIZES = {0, -1, 1024, 512, 256};
+    static final String[] TEXTURE_NAMES = {"Automatic (smaller only when they fill the phone's memory)",
+            "Always full size (Android may close the game with big mods)", "1024 pixels at most", "512 pixels at most (small phones)",
+            "256 pixels at most (blurry)"};
+
     private Graphics() {}
 
     private static File marker(File game) { return new File(game, ".graphics"); }
     private static File fpsMarker(File game) { return new File(game, ".fps-cap"); }
     private static File linesMarker(File game) { return new File(game, ".render-lines"); }
     private static File showFpsMarker(File game) { return new File(game, ".show-fps"); }
+    private static File textureMarker(File game) { return new File(game, ".texture-size"); }
 
     static int current(File game) {
         try (FileInputStream in = new FileInputStream(marker(game))) {
@@ -94,6 +104,16 @@ final class Graphics {
     static int lines(File game) { return number(linesMarker(game), LINES, 0); }
 
     static void setLines(File game, int lines) { setNumber(linesMarker(game), lines); }
+
+    static int textureSize(File game) { return number(textureMarker(game), TEXTURE_SIZES, 0); }
+
+    static void setTextureSize(File game, int side) { setNumber(textureMarker(game), side); }
+
+    /** The choice as the engine reads it (BF2_TEXTURE_LIMIT). */
+    static String textureLimit(File game) {
+        int side = textureSize(game);
+        return side < 0 ? "full" : Integer.toString(side);
+    }
 
     static boolean showFps(File game) { return number(showFpsMarker(game), new int[] {0, 1}, 0) == 1; }
 
